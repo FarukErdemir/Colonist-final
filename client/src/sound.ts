@@ -45,8 +45,8 @@ export function sfx(name: Sfx): void {
   initAudio();
   switch (name) {
     case 'dice':
-      tone(180, 0, 0.08, 'triangle', 0.035);
-      tone(140, 0.09, 0.09, 'triangle', 0.035);
+    case 'turn':
+      tone(659, 0, 0.1, 'sine', 0.06);
       break;
     case 'build':
       tone(392, 0, 0.08, 'triangle');
@@ -54,9 +54,6 @@ export function sfx(name: Sfx): void {
       break;
     case 'card':
       [784, 988, 1175].forEach((n, i) => tone(n, i * 0.06, 0.09, 'triangle', 0.045));
-      break;
-    case 'turn':
-      tone(659, 0, 0.1, 'sine', 0.06);
       break;
     case 'error':
       tone(180, 0, 0.14, 'sawtooth', 0.05);
