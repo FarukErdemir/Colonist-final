@@ -1,0 +1,10 @@
+{
+  "name": "colonist",
+  "private": true,
+  "workspaces": ["shared", "server", "client"],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "test": "npm run test -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w client"
+  }
+}
