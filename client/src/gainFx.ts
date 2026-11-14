@@ -1,12 +1,12 @@
 import { RES_LIST, buildBoard } from 'shared';
-import type { Game, Res } from 'shared';
+import type { Game, Player, Res } from 'shared';
 import { RES_EMOJI } from './components/Sidebar';
 import './gainFx.css';
 
-const DUR = 760;
-const STAGGER = 60;
-// kisa yol: cok kart gelirse kademe kisaltilir, toplam animasyon 1 sn'yi gecmez
-const MAX_TOTAL = 1000;
+const DUR = 2280;
+const STAGGER = 180;
+// kisa yol: cok kart gelirse kademe kisaltilir, toplam animasyon 3 sn'yi gecmez
+const MAX_TOTAL = 3000;
 
 export function playGainFx(prev: Game, game: Game): void {
   if (!game.dice) return;
@@ -46,6 +46,29 @@ export function playGainFx(prev: Game, game: Game): void {
       }
     }
   }
+}
+
+export function playStealFx(prev: Game, game: Game): void {
+  if (game.robber === prev.robber) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const total = (p: Player): number => RES_LIST.reduce((n, r) => n + p.res[r], 0);
+  const deltas = game.players.flatMap((p) => {
+    const before = prev.players.find((x) => x.id === p.id);
+    return before ? [{ id: p.id, delta: total(p) - total(before) }] : [];
+  });
+  const donors = deltas.filter((d) => d.delta < 0);
+  const receivers = deltas.filter((d) => d.delta > 0);
+  if (donors.length !== 1 || receivers.length !== 1 || donors[0].id === receivers[0].id) return;
+  const center = (id: string): DOMPoint | null => {
+    const el = document.querySelector<HTMLElement>('[data-player-id="' + id + '"]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return new DOMPoint(r.left + r.width / 2, r.top + r.height / 2);
+  };
+  const from = center(donors[0].id);
+  const to = center(receivers[0].id);
+  if (!from || !to) return;
+  fly('🎴', from, to.x, to.y, 0);
 }
 
 function fly(emoji: string, from: DOMPoint, toX: number, toY: number, delay: number): void {

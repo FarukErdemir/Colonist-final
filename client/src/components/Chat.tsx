@@ -22,17 +22,25 @@ export default function Chat({ game, onSend }: { game: Game; onSend: (text: stri
     <div className="chat glass">
       <ul className="log" ref={listRef}>
         {game.log.length === 0 && <li className="muted">Henüz kayıt yok.</li>}
-        {game.log.map((entry, i) => (
-          <li key={i}>
-            {entry.pid && (
-              <span
-                className="log-dot"
-                style={{ background: game.players.find((p) => p.id === entry.pid)?.color ?? '#64748b' }}
-              />
-            )}
-            {entry.text}
-          </li>
-        ))}
+        {game.log.map((entry, i) => {
+          const color = entry.pid ? (game.players.find((p) => p.id === entry.pid)?.color ?? '#64748b') : null;
+          if (!entry.chat) {
+            return (
+              <li key={i} className="server">
+                <span className="log-who">server</span>
+                {color && <span className="log-dot" style={{ background: color }} />}
+                {entry.text}
+              </li>
+            );
+          }
+          const c = color ?? '#64748b';
+          return (
+            <li key={i} className="player" style={{ background: c + '22', borderLeftColor: c }}>
+              <span className="log-dot" style={{ background: c }} />
+              {entry.text}
+            </li>
+          );
+        })}
       </ul>
       <form className="chat-form" onSubmit={submit}>
         <input

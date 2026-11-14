@@ -13,7 +13,7 @@ export type BuildKind = 'road' | 'settlement' | 'city';
 export type DevCard = 'knight' | 'road' | 'plenty' | 'monopoly' | 'vp';
 export type PendingDiscard = { pid: string; count: number };
 export type Building = { owner: string; city: boolean };
-export type LogEntry = { text: string; pid?: string };
+export type LogEntry = { text: string; pid?: string; chat?: boolean };
 
 export type Offer = {
   from: string;

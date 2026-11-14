@@ -7,8 +7,9 @@ import Chat from './components/Chat';
 import Lobby from './components/Lobby';
 import MapBuilder from './components/MapBuilder';
 import OfferPanel from './components/OfferPanel';
+import ResourceBar from './components/ResourceBar';
 import Sidebar, { RES_EMOJI, RES_NAME, type BuildMode } from './components/Sidebar';
-import { playGainFx } from './gainFx';
+import { playGainFx, playStealFx } from './gainFx';
 import { initAudio, sfx, soundOn, toggleSound } from './sound';
 
 const URL =
@@ -75,6 +76,7 @@ export default function App() {
       sfx('dice');
       if (game.phase === 'play' && game.dice[0] + game.dice[1] !== 7) playGainFx(prev, game);
     }
+    if (game.robber !== prev.robber) playStealFx(prev, game);
     if (pid !== prevPid && pid === me) sfx('turn');
     const built = (s: Game) =>
       Object.values(s.edges).filter((o) => o === me).length +
@@ -253,6 +255,7 @@ export default function App() {
       <main className="board-area">
         <Board game={game} onVertex={onVertex} onEdge={onEdge} onHex={onHex} placement={placement} />
       </main>
+      <ResourceBar game={game} me={me} />
       <OfferPanel
         game={game}
         me={me}

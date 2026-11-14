@@ -185,8 +185,17 @@ const PORT_PATTERN: ({ ratio: 2; res: Res } | { ratio: 3 })[] = [
   { ratio: 2, res: 'ore' },
 ];
 
+function shuffle<T>(arr: T[], rng: () => number): T[] {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 // Limanlar kiyi kenarlarina aciya gore dagitilir; komsu limanlar kose paylasmaz.
-export function makePorts(board: Board): Port[] {
+// rng verilirse konum ve turler de karistirilir (harita yapici "Rastgele").
+export function makePorts(board: Board, rng?: () => number): Port[] {
   if (board.hexes.length === 0) return [];
   const cx = board.hexes.reduce((s, h) => s + h.cx, 0) / board.hexes.length;
   const cy = board.hexes.reduce((s, h) => s + h.cy, 0) / board.hexes.length;
@@ -219,7 +228,10 @@ export function makePorts(board: Board): Port[] {
       return inSector && !used.has(c.a) && !used.has(c.b);
     });
     if (!options.length) continue;
-    take(options.reduce((best, c) => (Math.abs(c.angle - mid) < Math.abs(best.angle - mid) ? c : best)));
+    const pick = rng
+      ? options[Math.min(options.length - 1, Math.floor(rng() * options.length))]
+      : options.reduce((best, c) => (Math.abs(c.angle - mid) < Math.abs(best.angle - mid) ? c : best));
+    take(pick);
   }
   for (const c of coast) {
     if (chosen.length >= 9) break;
@@ -227,8 +239,9 @@ export function makePorts(board: Board): Port[] {
   }
 
   chosen.sort((p, q) => p.angle - q.angle);
+  const patterns = rng ? shuffle([...PORT_PATTERN], rng) : PORT_PATTERN;
   return chosen.map((c, i): Port => {
-    const pattern = PORT_PATTERN[i]!;
+    const pattern = patterns[i]!;
     return pattern.ratio === 2
       ? { edgeId: c.id, ratio: 2, res: pattern.res }
       : { edgeId: c.id, ratio: 3 };

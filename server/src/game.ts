@@ -30,6 +30,17 @@ export class GameError extends Error {}
 export const COLORS = ['#38bdf8', '#fb7185', '#fbbf24', '#a78bfa'];
 export const WIN_VP = 10;
 
+// Rastgele harita icin standart 19'lu Catan dagilimi; buyuk haritada donguyle cogaltilir.
+const RANDOM_RES_POOL: HexRes[] = [
+  ...Array<HexRes>(4).fill('wood'),
+  ...Array<HexRes>(4).fill('sheep'),
+  ...Array<HexRes>(4).fill('wheat'),
+  ...Array<HexRes>(3).fill('brick'),
+  ...Array<HexRes>(3).fill('ore'),
+  'desert',
+];
+const RANDOM_NUM_POOL = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+
 function emptyRes(): Record<Res, number> {
   return { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 };
 }
@@ -87,33 +98,24 @@ function validateMap(hexes: Hex[]): void {
   // Ada tek parca olmak zorunda degil: kopuk adalar serbest.
 }
 
-// Limanlar kiyi kenarinda ve kose paylasmadan durur; harita degisince gecersizler duser.
+// Limanlar kiyi kenarinda durur; harita degisince gecersizler duser.
+// Kose paylasimi serbest: harita yapicida istenen kadar liman konabilir.
 function prunePorts(g: Game): void {
   const board = buildBoard(g.hexes);
-  const used = new Set<string>();
   g.ports = g.ports.filter((p) => {
     const e = board.edgeById[p.edgeId];
-    if (!e || e.hexes.length !== 1) return false;
-    if (used.has(e.a) || used.has(e.b)) return false;
-    used.add(e.a);
-    used.add(e.b);
-    return true;
+    return !!e && e.hexes.length === 1;
   });
 }
 
 function validatePorts(hexes: Hex[], ports: Port[]): void {
-  if (ports.length > 9) throw new GameError('En fazla 9 liman olabilir');
   const board = buildBoard(hexes);
-  const used = new Set<string>();
   const edgeIds = new Set<string>();
   for (const p of ports) {
     const e = board.edgeById[p.edgeId];
     if (!e || e.hexes.length !== 1) throw new GameError('Liman kiyi kenarinda olmali');
     if (edgeIds.has(p.edgeId)) throw new GameError('Ayni kenarda iki liman');
     edgeIds.add(p.edgeId);
-    if (used.has(e.a) || used.has(e.b)) throw new GameError('Limanlar kose paylasamaz');
-    used.add(e.a);
-    used.add(e.b);
     if (p.ratio === 2) {
       if (!RES_LIST.includes(p.res)) throw new GameError('Gecersiz liman kaynagi');
     } else if (p.ratio !== 3) {
@@ -122,8 +124,8 @@ function validatePorts(hexes: Hex[], ports: Port[]): void {
   }
 }
 
-function log(g: Game, text: string, pid?: string): void {
-  g.log.push(pid ? { text, pid } : { text });
+function log(g: Game, text: string, pid?: string, chat = false): void {
+  g.log.push({ text, ...(pid ? { pid } : {}), ...(chat ? { chat: true } : {}) });
   if (g.log.length > 40) g.log.splice(0, g.log.length - 40);
 }
 
@@ -146,7 +148,7 @@ function pay(g: Game, p: Player, cost: Partial<Record<Res, number>>): void {
 
 function guardPlay(g: Game, pid: string): void {
   if (g.phase !== 'play') throw new GameError('Oyun baslamadi');
-  if (activeId(g) !== pid) throw new GameError('Sira sende degil');
+  if (activeId(g) !== pid) throw new GameError('Sıra sende değil');
   if (g.discards.length) throw new GameError('Once 7 icin kaynak atilmali');
   if (g.mustMoveRobber) throw new GameError('Once haydudu oynat');
 }
@@ -258,7 +260,7 @@ export function placeSettlement(g: Game, pid: string, vid: string): void {
   if (!board.vertexById[vid]) throw new GameError('Gecersiz kose');
   const setup = g.phase === 'setup';
   if (setup) {
-    if (activeId(g) !== pid) throw new GameError('Sira sende degil');
+    if (activeId(g) !== pid) throw new GameError('Sıra sende değil');
     if (g.setupAwaiting !== 'settlement') throw new GameError('Once yol kur');
   } else {
     guardPlay(g, pid);
@@ -300,7 +302,7 @@ export function placeRoad(g: Game, pid: string, eid: string): void {
   if (!board.edgeById[eid]) throw new GameError('Gecersiz kenar');
   const setup = g.phase === 'setup';
   if (setup) {
-    if (activeId(g) !== pid) throw new GameError('Sira sende degil');
+    if (activeId(g) !== pid) throw new GameError('Sıra sende değil');
     if (g.setupAwaiting !== 'road') throw new GameError('Once yerlesim kur');
   } else {
     guardPlay(g, pid);
@@ -471,7 +473,7 @@ export function moveRobber(
   rng: () => number = Math.random,
 ): void {
   if (g.phase !== 'play') throw new GameError('Oyun baslamadi');
-  if (activeId(g) !== pid) throw new GameError('Sira sende degil');
+  if (activeId(g) !== pid) throw new GameError('Sıra sende değil');
   if (g.discards.length) throw new GameError('Once kaynak atilmali');
   if (!g.mustMoveRobber) throw new GameError('Haydut hamlesi gerekmiyor');
   const board = boardOf(g);
@@ -583,13 +585,13 @@ export function endTurn(g: Game, pid: string): void {
   g.freeRoads = 0;
   g.turn = (g.turn + 1) % g.players.length;
   const nextId = activeId(g)!;
-  log(g, `Sira: ${player(g, nextId).name}`, nextId);
+  log(g, `Sıra: ${player(g, nextId).name}`, nextId);
 }
 
 export function chat(g: Game, pid: string, text: string): void {
   const body = text.trim().slice(0, 200);
   if (!body) return;
-  log(g, `${player(g, pid).name}: ${body}`, pid);
+  log(g, `${player(g, pid).name}: ${body}`, pid, true);
 }
 
 export type MapBrush = { kind: 'res'; res: HexRes } | { kind: 'num'; num: number };
@@ -643,13 +645,7 @@ export function addPort(g: Game, pid: string, edgeId: string, brush: PortBrush):
   const edge = board.edgeById[edgeId];
   if (!edge) throw new GameError('Gecersiz kenar');
   if (edge.hexes.length !== 1) throw new GameError('Liman sadece kiyi kenarina konur');
-  if (g.ports.length >= 9) throw new GameError('En fazla 9 liman olabilir');
   if (g.ports.some((p) => p.edgeId === edgeId)) throw new GameError('Bu kenarda liman var');
-  const sharesVertex = g.ports.some((p) => {
-    const e = board.edgeById[p.edgeId];
-    return !!e && (e.a === edge.a || e.a === edge.b || e.b === edge.a || e.b === edge.b);
-  });
-  if (sharesVertex) throw new GameError('Limanlar kose paylasamaz');
   if (brush.ratio === 2) {
     if (!RES_LIST.includes(brush.res)) throw new GameError('Gecersiz liman kaynagi');
     g.ports.push({ edgeId, ratio: 2, res: brush.res });
@@ -675,23 +671,28 @@ function shuffle<T>(arr: T[], rng: () => number): T[] {
   return arr;
 }
 
-// Cöl sayisi/konumu korunur; kaynak ve sayi taslari mevcut havuzdan karistirilir.
+// Mevcut renkleri yalnizca yer degistirmez: standart havuzdan yeni renkler uretir.
+// Limanlar da rastgele yeniden uretilir.
 export function randomizeMap(g: Game, pid: string, rng: () => number = Math.random): void {
   guardLobbyEdit(g, pid);
-  const resPool = g.hexes.filter((h) => h.res !== 'desert').map((h) => h.res as Res);
-  const numPool = g.hexes.filter((h) => h.res !== 'desert').map((h) => (isValidNumber(h.num) ? h.num : 8));
+  const resPool = Array.from(
+    { length: g.hexes.length },
+    (_, i) => RANDOM_RES_POOL[i % RANDOM_RES_POOL.length]!,
+  );
   shuffle(resPool, rng);
+  const desertCount = resPool.filter((r) => r === 'desert').length;
+  const numPool = Array.from(
+    { length: g.hexes.length - desertCount },
+    (_, i) => RANDOM_NUM_POOL[i % RANDOM_NUM_POOL.length]!,
+  );
   shuffle(numPool, rng);
-  let ri = 0;
   let ni = 0;
-  for (const h of g.hexes) {
-    if (h.res === 'desert') {
-      h.num = null;
-      continue;
-    }
-    h.res = resPool[ri++];
-    h.num = numPool[ni++];
+  for (let i = 0; i < g.hexes.length; i++) {
+    const h = g.hexes[i]!;
+    h.res = resPool[i]!;
+    h.num = h.res === 'desert' ? null : numPool[ni++]!;
   }
+  g.ports = makePorts(buildBoard(g.hexes), rng);
   syncRobber(g);
 }
 

@@ -106,8 +106,8 @@ Her adım sonunda typecheck + testler yeşil kalmalı.
 - Game'e hexes: Hex[] eklendi; varsayılan tahta aynı (3-4-5-4-3, 19 hex). Oyun kuralları
   (üretim, haydut, en uzun yol, VP) artık sabit tahta yerine game.hexes üzerinden çalışır.
 - Lobi: addPlayer sonrası "🗺️ Harita Düzenle" -> tam ekran MapBuilder. Boş hücreye tıkla = hex ekle,
-  mevcut hex'e tıkla = seçili tür/sayı ile boya, 🧹 = sil; 🎲 Rastgele (mevcut kaynak/sayı havuzu karışır,
-  çöl sayısı korunur), ↺ Varsayılan, Bitti.
+  mevcut hex'e tıkla = seçili tür/sayı ile boya, 🧹 = sil; 🎲 Rastgele (standart kaynak/sayı
+  havuzundan yeni renkler üretir; harita boyutuna göre döngüyle), ↺ Varsayılan, Bitti.
 - Sunucu doğrulaması: yalnız lobide ve kayıtlı oyuncu; hücre sınırı/çakışma, geçerli kaynak,
   çöl sayı almaz, diğer hex sayısı 2-12 (7 yok), en az 3 hex olmalı; aksi halde oyun başlamaz.
   Harita tek parça olmak zorunda değil (kopuk adalar serbest). Haydut her zaman bir çölde durur.
@@ -117,12 +117,14 @@ Her adım sonunda typecheck + testler yeşil kalmalı.
   sınırsız/örgüsüz harita.
 
 ## Faz 4 - Limanlar (otomatik + elle)
-- Harita başına en fazla 9 liman: 5 özel 2:1 (odun/tuğla/yün/buğday/cevher) + 4 genel 3:1;
-  kıyı kenarında, köşe paylaşmadan. Varsayılan haritada otomatik dağıtılır; küçük haritada 9'dan az.
+- Varsayılan harita ve "Varsayılan"/"Rastgele" üretimi: 9 liman (5 özel 2:1 + 4 genel 3:1),
+  kıyı kenarında, köşe paylaşmadan; küçük haritada 9'dan az.
+- Harita yapıcıda elle liman: kıyı kenarı başına bir liman, toplam sınır yok; köşe paylaşımı serbest.
 - Takas oranı: oyuncunun limanına bağlı kenarın köşesinde binası varsa 2:1/3:1, yoksa 4:1; en iyi oran geçerli.
 - Harita yapıcıda liman fırçası: 3:1 veya 2:1 kaynak seç, kıyı kenarına tıkla = liman ekle;
-  liman rozetine tıkla = kaldır. Rozet, kenar orta noktasına bir çizgiyle bağlanır. Toplam 9 sınırı.
-- Harita değişince geçersiz limanlar (iç kenar/köşe çakışması) düşer; "Varsayılan" limanları yeniden üretir.
+  liman rozetine tıkla = kaldır. Rozet, kenar orta noktasına bir çizgiyle bağlanır.
+- "Rastgele" haritayı ve limanları yeniden üretir; "Varsayılan" limanları yeniden üretir.
+- Harita değişince yalnız geçersiz limanlar (iç kenar) düşer; köşe paylaşan limanlar korunur.
 - Socket: addPort({edgeId,ratio,res?}), removePort(edgeId). Oyun başlarken limanlar doğrulanır ve korunur.
 
 ## Faz 6 - Sosyal/UX paketi (m01431)
@@ -156,3 +158,16 @@ Kabul: typecheck + tüm motor testleri + client build; 2 sekmede temel akış bo
   en büyük ordu.
 - Socket: buyDev, playDev({card,res?}). 31 motor testi (deste dağılımı, satın alma, tekel,
   bol kazanç, yol inşası, şövalye, VP dahil).
+
+## Faz 7 - Animasyon, log ve alt kaynak barı (m01675)
+1. **Çalınan kaynak animasyonu:** 7/haydut veya şövalye ile kaynak çalınınca kart, kaybeden
+   oyuncunun kartından çalan oyuncunun kartına uçar. Kaynak farkından tespit edilir; gizlilik
+   için kart sırtı (🎴) kullanılır. Üretim animasyonu korunur.
+2. **Kart animasyonu 3x yavaş:** süre 760 -> 2280 ms, kademe 60 -> 180 ms, üst sınır 3000 ms.
+3. **Log ayrımı:** sunucu olayları koyu ayrı arka plan + "server" gönderen etiketi; oyuncu
+   mesajları oyuncu rengine hafif boyalı arka plan. Mevcut nokta ve metin korunur.
+4. **Sıra yazımı:** sunucu logu ve sıra hataları `Sıra` (noktalı ı) olur.
+5. **Liman çubuğu:** liman rozetini kenara bağlayan çizgi ve nokta koyu renk olur.
+6. **Alt kaynak barı:** oyuncunun 5 kaynağı sağ panel ile log arasında, ekranın alt ortasında
+   kart olarak gösterilir; sağ paneldeki kendi kaynak kopyası kaldırılır. Mobilde bar akışa girer.
+7. Kabul: typecheck + motor testleri + client build; mevcut oyun akışı bozulmaz.

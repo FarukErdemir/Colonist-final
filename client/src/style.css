@@ -623,6 +623,25 @@ input:focus-visible {
   border-left: 2px solid rgba(56, 189, 248, 0.35);
 }
 
+.log li.server {
+  background: rgba(15, 23, 42, 0.92);
+  border-left-color: rgba(148, 163, 184, 0.5);
+  color: #cbd5e1;
+}
+
+.log li.player {
+  border-left-width: 3px;
+  color: #e2e8f0;
+}
+
+.log-who {
+  flex: none;
+  font-size: 10px;
+  text-transform: lowercase;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
 .log-dot {
   flex: none;
   width: 6px;
@@ -757,13 +776,13 @@ input:focus-visible {
 }
 
 .port-stem {
-  stroke: rgba(186, 230, 253, 0.72);
+  stroke: #0f172a;
   stroke-width: 1.5;
   stroke-linecap: round;
 }
 
 .port-dot {
-  fill: #bae6fd;
+  fill: #0f172a;
   opacity: 0.85;
 }
 

@@ -507,6 +507,7 @@ test('sohbet mesaji loga yazilir, 200 karakterle sinirlanir', () => {
   chat(g, 'a', '  merhaba  ');
   assert.equal(g.log.at(-1)?.text, 'A: merhaba');
   assert.equal(g.log.at(-1)?.pid, 'a');
+  assert.equal(g.log.at(-1)?.chat, true);
   chat(g, 'a', 'x'.repeat(500));
   assert.equal(g.log.at(-1)?.text, 'A: ' + 'x'.repeat(200));
   const count = g.log.length;
@@ -548,7 +549,20 @@ test('harita: rastgele dagitim ve ozel harita oyuna tasinir', () => {
   addPlayer(g, 'a', 'A');
   addPlayer(g, 'b', 'B');
   randomizeMap(g, 'a', () => 0.42);
-  assert.equal(g.hexes.filter((h) => h.res === 'desert').length, 1);
+  const resCount = (res: string) => g.hexes.filter((h) => h.res === res).length;
+  assert.equal(resCount('wood'), 4);
+  assert.equal(resCount('sheep'), 4);
+  assert.equal(resCount('wheat'), 4);
+  assert.equal(resCount('brick'), 3);
+  assert.equal(resCount('ore'), 3);
+  assert.equal(resCount('desert'), 1);
+  assert.deepEqual(
+    g.hexes.filter((h) => h.res !== 'desert').map((h) => h.num!).sort((x, y) => x - y),
+    [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
+  );
+  assert.equal(g.ports.length, 9);
+  assert.equal(g.ports.filter((p) => p.ratio === 2).length, 5);
+  assert.equal(g.ports.filter((p) => p.ratio === 3).length, 4);
   const custom = g.hexes.find((h) => h.num === 12)!;
   paintHex(g, 'a', custom.id, { kind: 'res', res: 'ore' });
 
@@ -557,6 +571,20 @@ test('harita: rastgele dagitim ve ozel harita oyuna tasinir', () => {
   assert.equal(started.hexes.length, 19);
   assert.equal(started.hexes.find((h) => h.id === custom.id)!.res, 'ore');
   assert.notEqual(started.hexes, g.hexes);
+});
+
+test('harita yapici: rastgele tek renkli haritaya yeni renkler uretir', () => {
+  const g = emptyLobby();
+  addPlayer(g, 'a', 'A');
+  addPlayer(g, 'b', 'B');
+  addHex(g, 'a', 3, 3, 'desert', null);
+  for (const h of g.hexes) {
+    h.res = 'wood';
+    h.num = 8;
+  }
+  randomizeMap(g, 'a', () => 0.42);
+  assert.equal(g.hexes.length, 20);
+  assert.ok(new Set(g.hexes.map((h) => h.res)).size > 1);
 });
 
 test('harita tek parca olmak zorunda degil', () => {
@@ -622,15 +650,22 @@ test('harita yapici: liman ekle/kaldir ve oyuna tasinir', () => {
       (e.a === coast.a || e.a === coast.b || e.b === coast.a || e.b === coast.b),
   );
   assert.ok(shared);
-  assert.throws(() => addPort(g, 'a', shared.id, { ratio: 3 }), GameError);
+  addPort(g, 'a', shared.id, { ratio: 3 });
+  assert.equal(g.ports.length, 2);
 
+  for (const e of board.edges.filter((x) => x.hexes.length === 1)) {
+    if (!g.ports.some((p) => p.edgeId === e.id)) addPort(g, 'a', e.id, { ratio: 3 });
+  }
+  assert.ok(g.ports.length > 9);
+  const portsBefore = g.ports.map((p) => ({ ...p }));
   const started = startGame(g);
-  assert.deepEqual(started.ports, [{ edgeId: coast.id, ratio: 2, res: 'wood' }]);
+  assert.deepEqual(started.ports, portsBefore);
+
   const lobby = toLobby(started);
-  assert.deepEqual(lobby.ports, started.ports);
+  assert.deepEqual(lobby.ports, portsBefore);
   addPlayer(lobby, 'a', 'A');
   removePort(lobby, 'a', coast.id);
-  assert.equal(lobby.ports.length, 0);
+  assert.equal(lobby.ports.length, portsBefore.length - 1);
 });
 
 test('menuye alinca oyuncular odadan cikar, harita ve limanlar kalir', () => {

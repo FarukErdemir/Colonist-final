@@ -125,7 +125,7 @@ export default function MapBuilder({ game, onAdd, onPaint, onRemove, onAddPort, 
           })}
         </div>
         <p className="muted builder-hint">
-          Liman türü seç, kıyı kenarına tıkla. Liman rozetine tıkla: kaldır. Çöl sayı almaz. Bitince “Bitti”ye bas.
+          Liman türü seç, kıyı kenarına tıkla (sınır yok). Liman rozetine tıkla: kaldır. Çöl sayı almaz. Bitince “Bitti”ye bas.
         </p>
       </footer>
     </div>

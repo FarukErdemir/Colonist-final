@@ -411,7 +411,11 @@ export default function Sidebar({
       <section className="section">
         <div className="players">
           {orderedPlayers.map((p) => (
-            <div key={p.id} data-player-id={p.id} className={'player-card' + (p.id === currentId ? ' active' : '')}>
+            <div
+              key={p.id}
+              data-player-id={p.id === me ? undefined : p.id}
+              className={'player-card' + (p.id === currentId ? ' active' : '')}
+            >
               <div className="player-head">
                 <span className="dot" style={{ background: p.color }} />
                 <span className="pname">
@@ -431,20 +435,13 @@ export default function Sidebar({
                 )}
               </div>
               {roadHolder === p.id && <span className="road-badge">🛣 En Uzun Yol +2</span>}
-              <div className="res-chips">
-                {p.id === me ? (
-                  RES_LIST.map((r) => (
-                    <span key={r} className="chip res-chip" title={RES_NAME[r]}>
-                      <span>{RES_EMOJI[r]}</span>
-                      {p.res[r]}
-                    </span>
-                  ))
-                ) : (
+              {p.id !== me && (
+                <div className="res-chips">
                   <span className="chip res-chip" title="Kaynak kartı sayısı">
                     🎴 {RES_LIST.reduce((sum, r) => sum + p.res[r], 0)}
                   </span>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           ))}
         </div>
