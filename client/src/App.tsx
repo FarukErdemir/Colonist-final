@@ -10,7 +10,9 @@ import OfferPanel from './components/OfferPanel';
 import Sidebar, { RES_EMOJI, RES_NAME, type BuildMode } from './components/Sidebar';
 import { initAudio, sfx, soundOn, toggleSound } from './sound';
 
-const URL = 'http://' + location.hostname + ':3001';
+const URL =
+  import.meta.env.VITE_SERVER_URL ??
+  (import.meta.env.DEV ? 'http://' + location.hostname + ':3001' : location.origin);
 
 export default function App() {
   const [socket] = useState(() => io(URL));
