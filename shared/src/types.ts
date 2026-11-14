@@ -5,10 +5,12 @@ export type Player = {
   name: string;
   color: string;
   res: Record<Res, number>;
+  dev: DevCard[];
 };
 
 export type Phase = 'lobby' | 'setup' | 'play' | 'over';
 export type BuildKind = 'road' | 'settlement' | 'city';
+export type DevCard = 'knight' | 'road' | 'plenty' | 'monopoly' | 'vp';
 export type PendingDiscard = { pid: string; count: number };
 export type Building = { owner: string; city: boolean };
 export type LogEntry = { text: string; pid?: string };
@@ -39,6 +41,8 @@ export type Game = {
   ports: Port[];
   robber: string;
   bank: Record<Res, number>;
+  deck: DevCard[];
+  freeRoads: number;
   vertices: Record<string, Building>;
   edges: Record<string, string>;
   log: LogEntry[];

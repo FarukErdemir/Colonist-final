@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { RES_LIST, buildBoard, longestRoadHolder, portRatio } from 'shared';
-import type { Game, Player, Res } from 'shared';
+import { DEV_COST, RES_LIST, buildBoard, longestRoadHolder, portRatio } from 'shared';
+import type { DevCard, Game, Player, Res } from 'shared';
 
 export type BuildMode = 'road' | 'settlement' | 'city';
 
@@ -34,6 +34,16 @@ const BUILD_COST: Record<BuildMode, string> = {
 
 const BUILD_MODES: BuildMode[] = ['road', 'settlement', 'city'];
 
+const DEV_INFO: Record<DevCard, { label: string; emoji: string; desc: string }> = {
+  knight: { label: 'Şövalye', emoji: '⚔️', desc: 'Haydudu taşı ve 1 kaynak çal.' },
+  road: { label: 'Yol İnşası', emoji: '🛣️', desc: '2 ücretsiz yol koy.' },
+  plenty: { label: 'Bol Kazanç', emoji: '🎁', desc: 'Seçtiğin kaynaktan 2 al.' },
+  monopoly: { label: 'Tekel', emoji: '💎', desc: 'Seçtiğin kaynağın tümünü al.' },
+  vp: { label: 'Zafer Puanı', emoji: '🏆', desc: 'Otomatik +1 VP.' },
+};
+
+const DEV_COST_TEXT = '1 Koyun + 1 Buğday + 1 Cevher';
+
 const clampAmt = (value: string) => Math.min(19, Math.max(1, Number(value) || 1));
 
 type Props = {
@@ -49,6 +59,9 @@ type Props = {
   onTrade: (from: Res, to: Res) => void;
   onOffer: (give: Res, giveAmt: number, want: Res, wantAmt: number) => void;
   onResolveRobber: (victimId: string) => void;
+  onBuyDev: () => void;
+  onPlayDev: (card: DevCard, res?: Res) => void;
+  onKick: (id: string) => void;
   turnStartedAt: number;
 };
 
@@ -65,6 +78,9 @@ export default function Sidebar({
   onTrade,
   onOffer,
   onResolveRobber,
+  onBuyDev,
+  onPlayDev,
+  onKick,
   turnStartedAt,
 }: Props) {
   const [from, setFrom] = useState<Res>('wood');
@@ -72,6 +88,7 @@ export default function Sidebar({
   const [giveAmt, setGiveAmt] = useState(1);
   const [wantAmt, setWantAmt] = useState(1);
   const [tradeTab, setTradeTab] = useState<'bank' | 'player'>('bank');
+  const [pick, setPick] = useState<'plenty' | 'monopoly' | null>(null);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -101,6 +118,11 @@ export default function Sidebar({
   const board = buildBoard(game.hexes);
   const tradeRatio = myPlayer ? portRatio(board, game.ports, game.vertices, me, from) : 4;
   const tradeOk = canAct && from !== to && (myPlayer?.res[from] ?? 0) >= tradeRatio;
+  const canBuy =
+    canAct &&
+    !!myPlayer &&
+    game.deck.length > 0 &&
+    (Object.entries(DEV_COST) as [Res, number][]).every(([r, n]) => (myPlayer.res[r] ?? 0) >= n);
   const offerOk =
     game.phase === 'play' &&
     !game.offer &&
@@ -117,7 +139,8 @@ export default function Sidebar({
   );
   const victoryPoints = (pid: string) =>
     Object.values(game.vertices).reduce((sum, b) => sum + (b.owner === pid ? (b.city ? 2 : 1) : 0), 0) +
-    (roadHolder === pid ? 2 : 0);
+    (roadHolder === pid ? 2 : 0) +
+    (game.players.find((p) => p.id === pid)?.dev.filter((c) => c === 'vp').length ?? 0);
 
   const piecesOf = (pid: string) => {
     let roads = 15;
@@ -138,6 +161,11 @@ export default function Sidebar({
     settlement: pieces.settlements,
     city: pieces.cities,
   };
+  const myDev = myPlayer?.dev ?? [];
+
+  useEffect(() => {
+    if (!canAct) setPick(null);
+  }, [canAct]);
 
   return (
     <aside className="sidebar glass">
@@ -159,6 +187,9 @@ export default function Sidebar({
         <div className="hint">
           {game.setupAwaiting === 'settlement' ? 'Bir köşeye yerleşim kur' : 'Yerleşime komşu bir kenara yol kur'}
         </div>
+      )}
+      {game.phase === 'play' && myTurn && game.freeRoads > 0 && (
+        <div className="hint">{game.freeRoads} ücretsiz yol hakkın var: yola tıkla</div>
       )}
       {game.mustMoveRobber && myTurn && (
         <div className="hint warn">
@@ -202,6 +233,7 @@ export default function Sidebar({
       )}
 
       <section className="section">
+        <div className="section-title">İnşa</div>
         <div className="build-row">
           {BUILD_MODES.map((kind) => (
             <button
@@ -215,7 +247,67 @@ export default function Sidebar({
               <span className="build-left">{leftOf[kind]}</span>
             </button>
           ))}
+          <button
+            className="btn build-btn"
+            title={`Güç Kartı — ${DEV_COST_TEXT}`}
+            disabled={!canBuy}
+            onClick={onBuyDev}
+          >
+            Güç Kartı
+            <span className="build-left">🎴 {myDev.length}</span>
+          </button>
         </div>
+      </section>
+
+      <section className="section">
+        <div className="section-title">Güç Kartları</div>
+        {myDev.length === 0 ? (
+          <p className="muted">Henüz güç kartın yok.</p>
+        ) : (
+          <div className="dev-hand">
+            {myDev.map((card, i) => {
+              const info = DEV_INFO[card];
+              const playable = canAct && card !== 'vp';
+              return (
+                <button
+                  key={card + ':' + i}
+                  className="btn dev-card"
+                  title={info.desc}
+                  disabled={!playable}
+                  onClick={() => {
+                    if (card === 'plenty' || card === 'monopoly') setPick(card);
+                    else onPlayDev(card);
+                  }}
+                >
+                  <span className="dev-emoji">{info.emoji}</span>
+                  <span>{info.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {pick && (
+          <div className="dev-pick">
+            <div className="muted">{DEV_INFO[pick].label}: kaynak seç</div>
+            <div className="res-buttons">
+              {RES_LIST.map((r) => (
+                <button
+                  key={r}
+                  className="btn"
+                  onClick={() => {
+                    onPlayDev(pick, r);
+                    setPick(null);
+                  }}
+                >
+                  {RES_EMOJI[r]} {RES_NAME[r]}
+                </button>
+              ))}
+              <button className="btn" onClick={() => setPick(null)}>
+                Vazgeç
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="section">
@@ -319,7 +411,7 @@ export default function Sidebar({
       <section className="section">
         <div className="players">
           {orderedPlayers.map((p) => (
-            <div key={p.id} className={'player-card' + (p.id === currentId ? ' active' : '')}>
+            <div key={p.id} data-player-id={p.id} className={'player-card' + (p.id === currentId ? ' active' : '')}>
               <div className="player-head">
                 <span className="dot" style={{ background: p.color }} />
                 <span className="pname">
@@ -327,6 +419,16 @@ export default function Sidebar({
                   {p.id === me ? ' (sen)' : ''}
                 </span>
                 <span className="vp">{victoryPoints(p.id)} VP</span>
+                {p.id !== me && (
+                  <button
+                    type="button"
+                    className="kick-btn"
+                    aria-label={p.name + ' oyuncusunu at'}
+                    onClick={() => onKick(p.id)}
+                  >
+                    At
+                  </button>
+                )}
               </div>
               {roadHolder === p.id && <span className="road-badge">🛣 En Uzun Yol +2</span>}
               <div className="res-chips">

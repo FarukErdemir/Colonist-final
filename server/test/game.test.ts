@@ -16,6 +16,7 @@ import {
   inMap,
   placementOptions,
   type Game,
+  type Res,
 } from 'shared';
 import {
   GameError,
@@ -29,13 +30,16 @@ import {
   createOffer,
   pickOffer,
   buildCity,
+  buyDev,
   chat,
   endTurn,
   handSize,
+  kick,
   moveRobber,
   newGame,
   placeRoad,
   placeSettlement,
+  playDev,
   discard,
   paintHex,
   randomizeMap,
@@ -87,7 +91,7 @@ test('tahta tutarli: 19 hex, gecerli kose/kenar agi', () => {
   }
 });
 
-test('2 oyuncu kurulumu yilan sirasiyla biter, 2. tur kaynak verir', () => {
+test('2 oyuncu kurulumu yilan sirasiyla biter, her yerlesim kaynak verir', () => {
   const g = newGame([
     { id: 'a', name: 'A' },
     { id: 'b', name: 'B' },
@@ -97,11 +101,17 @@ test('2 oyuncu kurulumu yilan sirasiyla biter, 2. tur kaynak verir', () => {
     const pid = activeId(g)!;
     const vid = legalVertices(g)[0];
     const p = g.players.find((x) => x.id === pid)!;
-    const before = handSize(p);
+    const before = { ...p.res };
+    const bankBefore = { ...g.bank };
     placeSettlement(g, pid, vid);
-    if (i >= 2) {
-      const expected = VERTEX_BY_ID[vid].hexes.filter((hid) => HEX_BY_ID[hid].res !== 'desert').length;
-      assert.equal(handSize(p) - before, expected);
+    const expected: Record<Res, number> = { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 };
+    for (const hid of VERTEX_BY_ID[vid].hexes) {
+      const res = HEX_BY_ID[hid].res;
+      if (res !== 'desert' && bankBefore[res] > 0) expected[res] += 1;
+    }
+    for (const res of Object.keys(p.res) as Res[]) {
+      assert.equal(p.res[res] - before[res], expected[res], `tur ${i} ${res}`);
+      assert.equal(bankBefore[res] - g.bank[res], expected[res], `banka tur ${i} ${res}`);
     }
     const edge = VERTEX_BY_ID[vid].edges.find((eid) => !g.edges[eid])!;
     placeRoad(g, pid, edge);
@@ -212,6 +222,38 @@ test('oyunda yol ucreti wood/brick duser', () => {
   assert.equal(g.edges[edge.id], 'a');
   assert.equal(p.res.wood, 1);
   assert.equal(p.res.brick, 1);
+});
+
+test('insa maliyetleri bankaya doner: yol, yerlesim, sehir, guc karti', () => {
+  const g = setupGame();
+  const a = g.players.find((x) => x.id === 'a')!;
+  a.res = { wood: 10, brick: 10, sheep: 10, wheat: 10, ore: 10 };
+  g.deck = ['knight'];
+
+  const spend = (cost: Partial<Record<Res, number>>, act: () => void) => {
+    const before = { ...g.bank };
+    act();
+    for (const [r, n] of Object.entries(cost) as [Res, number][]) {
+      assert.equal(g.bank[r], before[r] + n, `${r} bankaya donmeli`);
+    }
+  };
+
+  g.vertices = {};
+  g.edges = {};
+  const home = VERTICES[0].id;
+  g.vertices[home] = { owner: 'a', city: false };
+  const roadEdge = EDGE_BY_ID[VERTEX_BY_ID[home].edges[0]];
+  spend({ wood: 1, brick: 1 }, () => placeRoad(g, 'a', roadEdge.id));
+
+  const spot = VERTICES.find(
+    (v) => !g.vertices[v.id] && !ADJACENT[v.id].includes(home) && ADJACENT[v.id].every((n) => !g.vertices[n]),
+  )!;
+  g.edges[VERTEX_BY_ID[spot.id].edges[0]] = 'a';
+  spend({ wood: 1, brick: 1, sheep: 1, wheat: 1 }, () => placeSettlement(g, 'a', spot.id));
+
+  spend({ wheat: 2, ore: 3 }, () => buildCity(g, 'a', home));
+
+  spend({ sheep: 1, wheat: 1, ore: 1 }, () => buyDev(g, 'a'));
 });
 
 test('zar 12: rng 0.999 -> 6+6 ve 12 hex kaynak verir', () => {
@@ -586,7 +628,234 @@ test('harita yapici: liman ekle/kaldir ve oyuna tasinir', () => {
   assert.deepEqual(started.ports, [{ edgeId: coast.id, ratio: 2, res: 'wood' }]);
   const lobby = toLobby(started);
   assert.deepEqual(lobby.ports, started.ports);
+  addPlayer(lobby, 'a', 'A');
   removePort(lobby, 'a', coast.id);
   assert.equal(lobby.ports.length, 0);
+});
+
+test('menuye alinca oyuncular odadan cikar, harita ve limanlar kalir', () => {
+  const g = emptyLobby();
+  addPlayer(g, 'a', 'A');
+  addPlayer(g, 'b', 'B');
+  const coast = buildBoard(g.hexes).edges.find((e) => e.hexes.length === 1)!;
+  g.ports = [{ edgeId: coast.id, ratio: 2, res: 'wood' }];
+
+  const started = startGame(g);
+  const lobby = toLobby(started);
+  assert.equal(lobby.phase, 'lobby');
+  assert.equal(lobby.players.length, 0);
+  assert.equal(lobby.turnOrder.length, 0);
+  assert.equal(lobby.setupOrder.length, 0);
+  assert.equal(lobby.setupStep, 0);
+  assert.equal(lobby.discards.length, 0);
+  assert.equal(lobby.offer, null);
+  assert.deepEqual(lobby.hexes, started.hexes);
+  assert.deepEqual(lobby.ports, started.ports);
+  assert.ok(lobby.log.some((l) => l.text.includes('yeniden katilmali')));
+
+  addPlayer(lobby, 'a', 'A');
+  assert.equal(lobby.players[0].id, 'a');
+  addPlayer(lobby, 'b', 'B');
+  addPlayer(lobby, 'c', 'C');
+  addPlayer(lobby, 'd', 'D');
+  assert.equal(lobby.players.length, 4);
+  assert.throws(() => addPlayer(lobby, 'e', 'E'), GameError);
+  assert.equal(lobby.players.length, 4);
+
+  const again = startGame(lobby);
+  assert.equal(again.players.length, 4);
+  assert.deepEqual(again.hexes, started.hexes);
+  assert.deepEqual(again.ports, started.ports);
+});
+
+test('guc kartlari: 25 kartlik deste, satin alma ve zafer puani', () => {
+  const g = newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  const count = (card: string) => g.deck.filter((c) => c === card).length;
+  assert.equal(g.deck.length, 25);
+  assert.equal(count('knight'), 14);
+  assert.equal(count('road'), 2);
+  assert.equal(count('plenty'), 2);
+  assert.equal(count('monopoly'), 2);
+  assert.equal(count('vp'), 5);
+
+  g.phase = 'play';
+  g.turn = 0;
+  const a = g.players.find((p) => p.id === 'a')!;
+  a.res = { wood: 0, brick: 0, sheep: 1, wheat: 1, ore: 1 };
+  g.deck = ['vp'];
+  buyDev(g, 'a');
+  assert.deepEqual(a.dev, ['vp']);
+  assert.equal(vpOf(g, 'a'), 1);
+  assert.equal(a.res.sheep, 0);
+  assert.throws(() => buyDev(g, 'a'), GameError);
+});
+
+test('guc karti: tekel, bol kazanc ve yol insasi', () => {
+  const g = setupGame();
+  const a = g.players.find((p) => p.id === 'a')!;
+  const b = g.players.find((p) => p.id === 'b')!;
+  a.res = { wood: 0, brick: 0, sheep: 3, wheat: 3, ore: 3 };
+  b.res = { wood: 0, brick: 0, sheep: 2, wheat: 0, ore: 0 };
+
+  g.deck = ['monopoly'];
+  buyDev(g, 'a');
+  playDev(g, 'a', 'monopoly', 'sheep');
+  assert.equal(b.res.sheep, 0);
+  assert.equal(a.res.sheep, 4);
+
+  g.deck = ['plenty'];
+  buyDev(g, 'a');
+  const oreBefore = g.bank.ore;
+  playDev(g, 'a', 'plenty', 'ore');
+  assert.equal(a.res.ore, 3);
+  assert.equal(g.bank.ore, oreBefore - 2);
+
+  a.res = { wood: 0, brick: 0, sheep: 1, wheat: 1, ore: 1 };
+  g.deck = ['road'];
+  buyDev(g, 'a');
+  playDev(g, 'a', 'road');
+  assert.equal(g.freeRoads, 2);
+  const options = placementOptions(g, 'a', 'road');
+  assert.ok(options && options.edges.length > 0);
+  placeRoad(g, 'a', options!.edges[0]);
+  assert.equal(g.freeRoads, 1);
+  assert.equal(a.res.wood, 0);
+});
+
+test('guc karti: sovalye haydudu oynatir', () => {
+  const g = setupGame();
+  const a = g.players.find((p) => p.id === 'a')!;
+  a.res = { wood: 0, brick: 0, sheep: 1, wheat: 1, ore: 1 };
+  g.deck = ['knight'];
+  buyDev(g, 'a');
+  playDev(g, 'a', 'knight');
+  assert.equal(g.mustMoveRobber, true);
+  assert.deepEqual(a.dev, []);
+});
+
+test('lobide kick: oyuncu odadan atilir, yeniden katilan benzersiz renk alir', () => {
+  const g = emptyLobby();
+  addPlayer(g, 'a', 'A');
+  addPlayer(g, 'b', 'B');
+  addPlayer(g, 'c', 'C');
+  assert.throws(() => kick(g, 'b', 'b'), GameError);
+  assert.throws(() => kick(g, 'b', 'yok'), GameError);
+  kick(g, 'a', 'b');
+  assert.deepEqual(
+    g.players.map((p) => p.id),
+    ['a', 'c'],
+  );
+  assert.ok(g.log.at(-1)!.text.includes('odadan atti'));
+  addPlayer(g, 'd', 'D');
+  const colors = g.players.map((p) => p.color);
+  assert.equal(new Set(colors).size, colors.length);
+});
+
+test('oyunda kick: atilanin taslari ve teklifi silinir, sira dogru kalir', () => {
+  const g = newGame([
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+    { id: 'c', name: 'C' },
+  ]);
+  g.phase = 'play';
+  g.turn = 0;
+  const v1 = VERTICES[0].id;
+  const v2 = VERTICES[1].id;
+  g.vertices[v1] = { owner: 'a', city: false };
+  g.vertices[v2] = { owner: 'b', city: false };
+  const e1 = EDGES[0].id;
+  const e2 = EDGES[1].id;
+  g.edges[e1] = 'a';
+  g.edges[e2] = 'b';
+  g.players.find((p) => p.id === 'a')!.res.wood = 1;
+  createOffer(g, 'a', 'wood', 1, 'ore', 1);
+  g.dice = [3, 4];
+  g.freeRoads = 2;
+  g.mustMoveRobber = true;
+
+  kick(g, 'b', 'a');
+  assert.deepEqual(
+    g.players.map((p) => p.id),
+    ['b', 'c'],
+  );
+  assert.deepEqual(g.turnOrder, ['b', 'c']);
+  assert.equal(activeId(g), 'b');
+  assert.equal(g.turn, 0);
+  assert.equal(g.dice, null);
+  assert.equal(g.freeRoads, 0);
+  assert.equal(g.mustMoveRobber, false);
+  assert.ok(!g.vertices[v1]);
+  assert.ok(!g.edges[e1]);
+  assert.equal(g.vertices[v2].owner, 'b');
+  assert.equal(g.edges[e2], 'b');
+  assert.equal(g.offer, null);
+});
+
+test('oyunda kick: aktif olmayan oyuncu silinince turn indexi kayar', () => {
+  const g = newGame([
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+    { id: 'c', name: 'C' },
+  ]);
+  g.phase = 'play';
+  g.turn = 1;
+  g.offer = { from: 'b', give: 'wood', giveAmt: 1, want: 'ore', wantAmt: 1, accepts: ['a'] };
+  kick(g, 'c', 'a');
+  assert.deepEqual(g.turnOrder, ['b', 'c']);
+  assert.equal(g.turn, 0);
+  assert.equal(activeId(g), 'b');
+  assert.ok(g.offer);
+  assert.deepEqual(g.offer!.accepts, []);
+});
+
+test('2 oyuncudan biri atilinca oyun biter', () => {
+  const g = setupGame();
+  kick(g, 'a', 'b');
+  assert.equal(g.players.length, 1);
+  assert.equal(g.phase, 'over');
+  assert.equal(g.winner, undefined);
+  assert.equal(g.dice, null);
+  assert.equal(g.mustMoveRobber, false);
+  assert.ok(g.log.some((l) => l.text.includes('oyun bitti')));
+
+  const finished = setupGame();
+  finished.phase = 'over';
+  assert.throws(() => kick(finished, 'a', 'b'), GameError);
+});
+
+test('kurulumda kick: atilan aktif oyuncunun sirasi devralinir', () => {
+  const g = newGame([
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+    { id: 'c', name: 'C' },
+  ]);
+  assert.equal(activeId(g), 'a');
+  kick(g, 'b', 'a');
+  assert.deepEqual(
+    g.players.map((p) => p.id),
+    ['b', 'c'],
+  );
+  assert.deepEqual(g.setupOrder, ['b', 'c', 'c', 'b']);
+  assert.equal(g.setupStep, 0);
+  assert.equal(activeId(g), 'b');
+  assert.equal(g.setupAwaiting, 'settlement');
+  assert.equal(g.lastSetupVertex, undefined);
+  assert.equal(g.phase, 'setup');
+});
+
+test('kurulumda son aktif oyuncu atilinca oyun baslar', () => {
+  const g = newGame([
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+    { id: 'c', name: 'C' },
+  ]);
+  g.setupStep = 5;
+  kick(g, 'b', 'a');
+  assert.deepEqual(g.setupOrder, ['b', 'c', 'c', 'b']);
+  assert.equal(g.setupStep, 4);
+  assert.equal(g.phase, 'play');
+  assert.equal(g.turn, 0);
+  assert.equal(g.dice, null);
+  assert.equal(activeId(g), 'b');
 });
 

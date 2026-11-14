@@ -1,5 +1,6 @@
 import {
   COSTS,
+  DEV_COST,
   HEXES,
   MAX_HEXES,
   MIN_HEXES,
@@ -15,6 +16,7 @@ import {
   portRatio,
   type Board,
   type Building,
+  type DevCard,
   type Game,
   type Hex,
   type HexRes,
@@ -38,6 +40,18 @@ function fullBank(): Record<Res, number> {
 
 function mapCopy(hexes: Hex[]): Hex[] {
   return hexes.map((h) => ({ ...h }));
+}
+
+// 25 kart: 14 sovalye, 2 yol insasi, 2 bol kazanc, 2 tekel, 5 zafer puani.
+function freshDeck(rng: () => number = Math.random): DevCard[] {
+  const deck: DevCard[] = [
+    ...Array(14).fill('knight'),
+    ...Array(2).fill('road'),
+    ...Array(2).fill('plenty'),
+    ...Array(2).fill('monopoly'),
+    ...Array(5).fill('vp'),
+  ];
+  return shuffle(deck, rng);
 }
 
 function boardOf(g: Game): Board {
@@ -123,8 +137,11 @@ function has(p: Player, cost: Partial<Record<Res, number>>): boolean {
   return (Object.entries(cost) as [Res, number][]).every(([r, n]) => p.res[r] >= n);
 }
 
-function pay(p: Player, cost: Partial<Record<Res, number>>): void {
-  for (const [r, n] of Object.entries(cost) as [Res, number][]) p.res[r] -= n;
+function pay(g: Game, p: Player, cost: Partial<Record<Res, number>>): void {
+  for (const [r, n] of Object.entries(cost) as [Res, number][]) {
+    p.res[r] -= n;
+    g.bank[r] += n;
+  }
 }
 
 function guardPlay(g: Game, pid: string): void {
@@ -147,6 +164,7 @@ export function newGame(players: { id: string; name: string }[], hexes: Hex[] = 
     name: p.name,
     color: COLORS[i],
     res: emptyRes(),
+    dev: [],
   }));
   const ids = players.map((p) => p.id);
   const hs = mapCopy(hexes);
@@ -166,6 +184,8 @@ export function newGame(players: { id: string; name: string }[], hexes: Hex[] = 
     ports: ports ? ports.map((p) => ({ ...p })) : makePorts(buildBoard(hs)),
     robber: (hs.find((h) => h.res === 'desert') ?? hs[0])?.id ?? '',
     bank: fullBank(),
+    deck: freshDeck(),
+    freeRoads: 0,
     vertices: {},
     edges: {},
     log: [{ text: 'Oyun basladi. Yerlesimlerinizi kurun.' }],
@@ -189,6 +209,8 @@ export function emptyLobby(): Game {
     ports: makePorts(buildBoard(HEXES)),
     robber: (HEXES.find((h) => h.res === 'desert') ?? HEXES[0]).id,
     bank: fullBank(),
+    deck: [],
+    freeRoads: 0,
     vertices: {},
     edges: {},
     log: [{ text: 'Oda kuruldu.' }],
@@ -199,7 +221,8 @@ export function addPlayer(g: Game, id: string, name: string): void {
   if (g.phase !== 'lobby') throw new GameError('Oyun basladi, katilamazsin');
   if (g.players.length >= 4) throw new GameError('Oda dolu (4 oyuncu)');
   const trimmed = String(name ?? '').trim().slice(0, 16);
-  g.players.push({ id, name: trimmed || 'Oyuncu', color: COLORS[g.players.length], res: emptyRes() });
+  const color = COLORS.find((c) => !g.players.some((p) => p.color === c)) ?? COLORS[0];
+  g.players.push({ id, name: trimmed || 'Oyuncu', color, res: emptyRes(), dev: [] });
 }
 
 export function startGame(g: Game): Game {
@@ -225,6 +248,8 @@ export function vpOf(g: Game, pid: string): number {
     vp += b.city ? 2 : 1;
   }
   if (longestRoadHolder(boardOf(g), g.edges, g.vertices, g.players.map((p) => p.id)) === pid) vp += 2;
+  const p = g.players.find((x) => x.id === pid);
+  if (p) vp += p.dev.filter((c) => c === 'vp').length;
   return vp;
 }
 
@@ -248,7 +273,7 @@ export function placeSettlement(g: Game, pid: string, vid: string): void {
   if (!setup) {
     if (!v.edges.some((eid) => g.edges[eid] === pid)) throw new GameError('Yerlesim kendi yoluna komsu olmali');
     if (!has(p, COSTS.settlement)) throw new GameError('Yerlesim icin kaynak yetersiz');
-    pay(p, COSTS.settlement);
+    pay(g, p, COSTS.settlement);
   }
 
   g.vertices[vid] = { owner: pid, city: false };
@@ -257,14 +282,12 @@ export function placeSettlement(g: Game, pid: string, vid: string): void {
   if (setup) {
     g.setupAwaiting = 'road';
     g.lastSetupVertex = vid;
-    // Ikinci turda col olmayan komsu hex basina 1 kaynak.
-    if (g.setupStep >= g.players.length) {
-      for (const hid of v.hexes) {
-        const hex = board.hexById[hid];
-        if (hex.res !== 'desert' && g.bank[hex.res] > 0) {
-          g.bank[hex.res] -= 1;
-          p.res[hex.res] += 1;
-        }
+    // Her kurulum yerlesiminde col olmayan komsu hex basina 1 kaynak (bankada varsa).
+    for (const hid of v.hexes) {
+      const hex = board.hexById[hid];
+      if (hex.res !== 'desert' && g.bank[hex.res] > 0) {
+        g.bank[hex.res] -= 1;
+        p.res[hex.res] += 1;
       }
     }
     return;
@@ -313,8 +336,12 @@ export function placeRoad(g: Game, pid: string, eid: string): void {
     return board.vertexById[end].edges.some((other) => other !== eid && g.edges[other] === pid);
   });
   if (!connected) throw new GameError('Yol kendi yoluna/yerlesimine baglanmali');
-  if (!has(p, COSTS.road)) throw new GameError('Yol icin kaynak yetersiz');
-  pay(p, COSTS.road);
+  if (g.freeRoads > 0) {
+    g.freeRoads -= 1;
+  } else {
+    if (!has(p, COSTS.road)) throw new GameError('Yol icin kaynak yetersiz');
+    pay(g, p, COSTS.road);
+  }
   g.edges[eid] = pid;
   log(g, `${p.name} yol kurdu.`, p.id);
   checkWin(g, pid);
@@ -330,7 +357,7 @@ export function buildCity(g: Game, pid: string, vid: string): void {
     throw new GameError('Sehir parcasi kalmadi');
   const p = player(g, pid);
   if (!has(p, COSTS.city)) throw new GameError('Sehir icin kaynak yetersiz');
-  pay(p, COSTS.city);
+  pay(g, p, COSTS.city);
   b.city = true;
   log(g, `${p.name} sehir yapti.`, p.id);
   checkWin(g, pid);
@@ -341,6 +368,56 @@ export function build(g: Game, pid: string, kind: 'road' | 'settlement' | 'city'
   if (kind === 'settlement') return placeSettlement(g, pid, id);
   if (kind === 'city') return buildCity(g, pid, id);
   throw new GameError('Gecersiz insa turu');
+}
+
+export function buyDev(g: Game, pid: string): void {
+  guardPlay(g, pid);
+  if (g.deck.length === 0) throw new GameError('Guc karti destesi bitti');
+  const p = player(g, pid);
+  if (!has(p, DEV_COST)) throw new GameError('Guc karti icin kaynak yetersiz');
+  pay(g, p, DEV_COST);
+  p.dev.push(g.deck.pop()!);
+  log(g, `${p.name} guc karti aldi.`, p.id);
+  checkWin(g, pid);
+}
+
+export function playDev(g: Game, pid: string, card: DevCard, res?: Res): void {
+  guardPlay(g, pid);
+  const p = player(g, pid);
+  const i = p.dev.indexOf(card);
+  if (i < 0) throw new GameError('Bu kart elinde yok');
+  if (card === 'vp') throw new GameError('Zafer puani karti otomatik sayilir');
+  if (card === 'plenty' || card === 'monopoly') {
+    if (!res || !RES_LIST.includes(res)) throw new GameError('Gecersiz kaynak');
+  }
+  if (card === 'plenty' && g.bank[res!] <= 0) throw new GameError('Bankada bu kaynaktan yok');
+  p.dev.splice(i, 1);
+
+  if (card === 'knight') {
+    g.mustMoveRobber = true;
+    log(g, `${p.name} sovalyeyi oynadi.`, p.id);
+    return;
+  }
+  if (card === 'road') {
+    g.freeRoads += 2;
+    log(g, `${p.name} yol insasi oynadi (2 ucretsiz yol).`, p.id);
+    return;
+  }
+  if (card === 'plenty') {
+    const take = Math.min(2, g.bank[res!]);
+    g.bank[res!] -= take;
+    p.res[res!] += take;
+    log(g, `${p.name} bol kazancla ${take} ${res} aldi.`, p.id);
+    return;
+  }
+  let total = 0;
+  for (const other of g.players) {
+    if (other.id === pid) continue;
+    total += other.res[res!];
+    other.res[res!] = 0;
+  }
+  p.res[res!] += total;
+  log(g, `${p.name} tekel oynadi: ${total} ${res} aldi.`, p.id);
 }
 
 export function roll(g: Game, pid: string, rng: () => number = Math.random): void {
@@ -503,6 +580,7 @@ export function endTurn(g: Game, pid: string): void {
   guardPlay(g, pid);
   if (!g.dice) throw new GameError('Once zar at');
   g.dice = null;
+  g.freeRoads = 0;
   g.turn = (g.turn + 1) % g.players.length;
   const nextId = activeId(g)!;
   log(g, `Sira: ${player(g, nextId).name}`, nextId);
@@ -630,12 +708,81 @@ export function restart(g: Game): Game {
 
 export function toLobby(g: Game): Game {
   const lobby = emptyLobby();
-  lobby.players = g.players;
   lobby.hexes = mapCopy(g.hexes);
   lobby.ports = g.ports.map((p) => ({ ...p }));
   prunePorts(lobby);
   syncRobber(lobby);
+  log(lobby, 'Oyun menuye alindi; herkes yeniden katilmali.');
   return lobby;
+}
+
+export function kick(g: Game, pid: string, targetId: string): void {
+  const kicker = player(g, pid);
+  const target = player(g, targetId);
+  if (pid === targetId) throw new GameError('Kendini atamazsin');
+  if (g.phase !== 'lobby' && g.phase !== 'setup' && g.phase !== 'play') throw new GameError('Oyun bitti');
+
+  if (g.phase === 'lobby') {
+    g.players = g.players.filter((p) => p.id !== targetId);
+    log(g, `${kicker.name} ${target.name} oyuncusunu odadan atti.`);
+    return;
+  }
+
+  for (const [vid, b] of Object.entries(g.vertices)) {
+    if (b.owner === targetId) delete g.vertices[vid];
+  }
+  for (const [eid, owner] of Object.entries(g.edges)) {
+    if (owner === targetId) delete g.edges[eid];
+  }
+  if (g.offer) {
+    if (g.offer.from === targetId) g.offer = null;
+    else g.offer.accepts = g.offer.accepts.filter((id) => id !== targetId);
+  }
+  g.discards = g.discards.filter((d) => d.pid !== targetId);
+  g.players = g.players.filter((p) => p.id !== targetId);
+  const oldTurn = g.turn;
+  const oldActive = g.turnOrder[oldTurn];
+  const targetIdx = g.turnOrder.indexOf(targetId);
+  g.turnOrder = g.turnOrder.filter((id) => id !== targetId);
+
+  if (g.phase === 'setup') {
+    const oldStep = g.setupStep;
+    const oldOrder = g.setupOrder;
+    const oldActive = oldOrder[oldStep];
+    g.setupOrder = oldOrder.filter((id) => id !== targetId);
+    if (oldActive === targetId) {
+      const removedUpTo = oldOrder.slice(0, oldStep + 1).filter((id) => id === targetId).length;
+      g.setupStep = oldStep + 1 - removedUpTo;
+    } else {
+      const removedBefore = oldOrder.slice(0, oldStep).filter((id) => id === targetId).length;
+      g.setupStep = oldStep - removedBefore;
+    }
+    g.setupAwaiting = 'settlement';
+    g.lastSetupVertex = undefined;
+    if (g.setupStep >= g.setupOrder.length) {
+      g.phase = 'play';
+      g.turn = 0;
+      g.dice = null;
+    }
+  } else {
+    if (oldActive === targetId) {
+      g.turn = oldTurn % g.turnOrder.length;
+      g.dice = null;
+      g.freeRoads = 0;
+      g.mustMoveRobber = false;
+    } else if (targetIdx < oldTurn) {
+      g.turn = oldTurn - 1;
+    }
+  }
+
+  log(g, `${kicker.name} ${target.name} oyuncusunu odadan atti.`);
+  if (g.players.length < 2) {
+    g.phase = 'over';
+    g.dice = null;
+    g.winner = undefined;
+    g.mustMoveRobber = false;
+    log(g, 'Yeterli oyuncu kalmadi, oyun bitti.');
+  }
 }
 
 export function endGame(g: Game): void {

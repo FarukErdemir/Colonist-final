@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { RES_LIST, buildBoard, placementOptions } from 'shared';
-import type { Game, Player } from 'shared';
+import type { DevCard, Game, Player, Res } from 'shared';
 import Board from './components/Board';
 import Chat from './components/Chat';
 import Lobby from './components/Lobby';
 import MapBuilder from './components/MapBuilder';
 import OfferPanel from './components/OfferPanel';
 import Sidebar, { RES_EMOJI, RES_NAME, type BuildMode } from './components/Sidebar';
+import { playGainFx } from './gainFx';
 import { initAudio, sfx, soundOn, toggleSound } from './sound';
 
 const URL =
@@ -24,6 +25,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [sound, setSound] = useState(soundOn);
+  const [kicked, setKicked] = useState(false);
 
   useEffect(() => {
     const onConnect = () => setMe(socket.id ?? '');
@@ -32,16 +34,22 @@ export default function App() {
       setToast({ msg });
       sfx('error');
     };
+    const onKicked = () => {
+      setKicked(true);
+      setToast({ msg: 'Odadan atıldın.' });
+    };
 
     socket.on('connect', onConnect);
     socket.on('state', onState);
     socket.on('error', onError);
+    socket.on('kicked', onKicked);
     if (socket.connected) setMe(socket.id ?? '');
 
     return () => {
       socket.off('connect', onConnect);
       socket.off('state', onState);
       socket.off('error', onError);
+      socket.off('kicked', onKicked);
     };
   }, [socket]);
 
@@ -63,7 +71,10 @@ export default function App() {
       sfx('win');
       return;
     }
-    if (game.dice && JSON.stringify(game.dice) !== JSON.stringify(prev.dice)) sfx('dice');
+    if (game.dice && JSON.stringify(game.dice) !== JSON.stringify(prev.dice)) {
+      sfx('dice');
+      if (game.phase === 'play' && game.dice[0] + game.dice[1] !== 7) playGainFx(prev, game);
+    }
     if (pid !== prevPid && pid === me) sfx('turn');
     const built = (s: Game) =>
       Object.values(s.edges).filter((o) => o === me).length +
@@ -73,7 +84,9 @@ export default function App() {
       const p = s.players.find((x) => x.id === me);
       return p ? RES_LIST.reduce((n, r) => n + p.res[r], 0) : 0;
     };
-    if (cards(game) > cards(prev)) sfx('gain');
+    const devs = (s: Game) => s.players.find((x) => x.id === me)?.dev.length ?? 0;
+    // Kaynak ve gelisim karti artisi ayni guncellemede tek ses uretsin.
+    if (cards(game) > cards(prev) || devs(game) > devs(prev)) sfx('card');
   }, [game, me]);
 
   useEffect(() => {
@@ -114,6 +127,12 @@ export default function App() {
 
   const myPlayer = game.players.find((p) => p.id === me);
   const myDiscard = game.discards.find((d) => d.pid === me);
+  const kickPlayer = (id: string) => {
+    const target = game.players.find((p) => p.id === id);
+    if (!target) return;
+    if (!window.confirm(target.name + ' odadan atılsın mı?')) return;
+    socket.emit('kick', id);
+  };
   const robberCandidatesFor = (hexId: string): Player[] => {
     const owners = new Set<string>();
     for (const vid of buildBoard(game.hexes).hexVertices[hexId] ?? []) {
@@ -146,7 +165,7 @@ export default function App() {
     }
     if (game.phase !== 'play' || blocked || mode !== 'road') return;
     socket.emit('build', { kind: 'road', id: edgeId });
-    setMode(null);
+    if (!(game.freeRoads > 1)) setMode(null);
   };
 
   const onHex = (hexId: string) => {
@@ -170,6 +189,11 @@ export default function App() {
     setRobberHex(null);
   };
 
+  const onPlayDev = (card: DevCard, res?: Res) => {
+    socket.emit('playDev', { card, res });
+    if (card === 'road') setMode('road');
+  };
+
   if (game.phase === 'lobby') {
     return (
       <>
@@ -179,6 +203,7 @@ export default function App() {
           onJoin={(name) => socket.emit('join', name)}
           onStart={() => socket.emit('start')}
           onEditMap={() => setBuilderOpen(true)}
+          onKick={kickPlayer}
         />
         {builderOpen && (
           <MapBuilder
@@ -248,6 +273,9 @@ export default function App() {
         onTrade={(from, to) => socket.emit('trade', { from, to })}
         onOffer={(give, giveAmt, want, wantAmt) => socket.emit('createOffer', { give, giveAmt, want, wantAmt })}
         onResolveRobber={onResolveRobber}
+        onBuyDev={() => socket.emit('buyDev')}
+        onPlayDev={onPlayDev}
+        onKick={kickPlayer}
         turnStartedAt={turnStartedAt}
       />
       <Chat game={game} onSend={(text) => socket.emit('chat', text)} />
@@ -276,6 +304,19 @@ export default function App() {
               {game.winner ? (game.players.find((p) => p.id === game.winner)?.name ?? 'Kazanan') + ' kazandı' : 'Oyun sonlandırıldı'}
             </h2>
             <p className="muted">Sol üstteki menüden yeni oyun kurabilirsin.</p>
+          </div>
+        </div>
+      )}
+      {(game.phase === 'setup' || game.phase === 'play') &&
+        kicked &&
+        !game.players.some((p) => p.id === me) && (
+        <div className="overlay">
+          <div className="over-card glass">
+            <h2>Odadan atıldın</h2>
+            <p className="muted">Bu oyunu izleyici olarak takip edebilirsin.</p>
+            <button type="button" className="btn primary" onClick={() => setKicked(false)}>
+              İzle
+            </button>
           </div>
         </div>
       )}

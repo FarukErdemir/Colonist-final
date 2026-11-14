@@ -10,6 +10,8 @@ export const COSTS: Record<BuildKind, Partial<Record<Res, number>>> = {
   city: { wheat: 2, ore: 3 },
 };
 
+export const DEV_COST: Partial<Record<Res, number>> = { sheep: 1, wheat: 1, ore: 1 };
+
 // Sunucunun kabul edecegi yerleri istemciye onceden gosterir; kaynak/parca
 // yetersizse veya sira oyuncuda degilse null.
 export function placementOptions(g: Game, pid: string, mode: BuildKind | null = null): Placement | null {
@@ -35,7 +37,8 @@ export function placementOptions(g: Game, pid: string, mode: BuildKind | null = 
   const p = g.players.find((x) => x.id === pid);
   if (!p) return null;
   const cost = COSTS[mode];
-  if ((Object.entries(cost) as [Res, number][]).some(([res, n]) => p.res[res] < n)) return null;
+  const freeRoad = mode === 'road' && g.freeRoads > 0;
+  if (!freeRoad && (Object.entries(cost) as [Res, number][]).some(([res, n]) => p.res[res] < n)) return null;
 
   const mine = Object.keys(g.vertices).filter((vid) => g.vertices[vid].owner === pid);
 

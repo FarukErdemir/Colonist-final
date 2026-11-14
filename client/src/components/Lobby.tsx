@@ -7,9 +7,10 @@ type Props = {
   onJoin: (name: string) => void;
   onStart: () => void;
   onEditMap: () => void;
+  onKick: (id: string) => void;
 };
 
-export default function Lobby({ players, me, onJoin, onStart, onEditMap }: Props) {
+export default function Lobby({ players, me, onJoin, onStart, onEditMap, onKick }: Props) {
   const [name, setName] = useState('');
   const joined = players.find((p) => p.id === me);
 
@@ -56,6 +57,16 @@ export default function Lobby({ players, me, onJoin, onStart, onEditMap }: Props
                   {p.name}
                   {p.id === me ? ' (sen)' : ''}
                 </span>
+                {joined && p.id !== me && (
+                  <button
+                    type="button"
+                    className="kick-btn"
+                    aria-label={p.name + ' oyuncusunu at'}
+                    onClick={() => onKick(p.id)}
+                  >
+                    At
+                  </button>
+                )}
               </div>
             ))}
           </div>

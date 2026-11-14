@@ -6,12 +6,12 @@ Hedef: kurulumdan 10 VP'ye kadar oynanabilen tek oyun.
 
 ## MVP kuralları (faz 1)
 - 19 hex sabit dizilim (3-4-5-4-3), sabit sayı taşları, çöl 1.
-- 4 oyuncu; kurulumda sırayla 2 yerleşim + 2 yol (2. yerleşimde kaynak dağıtılır).
+- 4 oyuncu; kurulumda sırayla 2 yerleşim + 2 yol (her yerleşimde komşu hex kaynağı dağıtılır).
 - Sıra: zar at -> kaynak al -> inşa et / banka takası -> bitir.
 - 7: kaynak at (7+ kaynağı olan, yarısı yuvarlanır) + haydut taşı + komşudan 1 kaynak çal.
 - İnşaat: yol 1Tahta+1Tuğla, yerleşim 1Tahta+1Tuğla+1Koyun+1Buğday, şehir 2Buğday+3Cevher (banka 4:1).
 - Yerleşim 1 VP, şehir 2 VP, ilk 10 VP kazanır.
-- YOK (faz 2): gelişim kartları, en büyük ordu, oda sistemi.
+- YOK (faz 2): en büyük ordu, oda sistemi.
 
 ## Teknoloji / yapı
 npm workspaces (tek `npm install`, tek `npm run dev`):
@@ -85,8 +85,8 @@ Amaç: ekran görüntüsündeki güçlü fikirlerin en ucuz sürümü. Sıra: g�
 7. **Yerleşim/yol/şehir yer indikatörü.** Kurulumda ve inşa modu seçilince sunucunun kabul
    edeceği köşeler/kenarlar mavi nabızla işaretlenir; kaynak/parça yetersizse gösterilmez.
    Kural tek yerde: `shared/src/placement.ts`; test yalnız geçerli yerleri döndürdüğünü doğrular.
-Yapılmayacak: doku/skeuomorfizm, gelişim kartları, avatar/ikon seti,
-zar animasyonu. Her adım sonunda typecheck + testler yeşil kalmalı.
+Yapılmayacak: doku/skeuomorfizm, avatar/ikon seti, zar animasyonu.
+Her adım sonunda typecheck + testler yeşil kalmalı.
 
 ## Faz 2 - Oyuncular arası takas (basit)
 - Game'e tek aktif teklif: `offer: { from, give, giveAmt, want, wantAmt, accepts[] } | null`.
@@ -124,3 +124,35 @@ zar animasyonu. Her adım sonunda typecheck + testler yeşil kalmalı.
   liman rozetine tıkla = kaldır. Rozet, kenar orta noktasına bir çizgiyle bağlanır. Toplam 9 sınırı.
 - Harita değişince geçersiz limanlar (iç kenar/köşe çakışması) düşer; "Varsayılan" limanları yeniden üretir.
 - Socket: addPort({edgeId,ratio,res?}), removePort(edgeId). Oyun başlarken limanlar doğrulanır ve korunur.
+
+## Faz 6 - Sosyal/UX paketi (m01431)
+Sekiz iş ayrı ajanlarla, dosya çakışmasını önlemek için dalgalar halinde yapılır.
+1. **Kaynak kartı animasyonu:** zar üretiminde hex'ten oyuncu kartına emoji kart uçar;
+   kaynak farkından hesaplanır, prefers-reduced-motion desteklenir. Sadece client.
+2. **Kickleme:** lobide ve oyunda, odadaki herhangi bir oyuncu başka oyuncuyu atabilir.
+   Atılanın taşları/kaynakları/teklifi silinir; sıra düzeltilir; 2'den az oyuncu kalırsa oyun biter.
+   Atılan istemciye kicked olayı ve "odadan atıldın" katmanı; lobide yeniden katılabilir.
+3. **Banka iadesi:** tüm harcamalar (yol, yerleşim, şehir, güç kartı) bankaya birebir döner.
+4. **Canlı renkler:** CSS paleti daha doygun; kontrast ve yerleşim korunur.
+5. **Kurulum kaynağı:** ilk ve ikinci yerleşimde de komşu çöl-dışı hex başına 1 kaynak verilir
+   (bankada varsa). Bu, standart Catan'ın yalnız ikinci tur kuralından bilinçli sapmadır.
+6. **Ev/şehir hakkı:** yerleşim şehre dönüşünce yerleşim parçası geri gelir; toplam bina hakkı
+   artmaz. Mevcut davranış doğru; yalnız cevaplanır.
+7. **Menüye çıkınca oda boşalır:** toLobby haritayı korur, oyuncuları temizler; herkes elle
+   yeniden katılır.
+8. **Ses:** zar sesi yumuşak sinüs; kaynak/güç kartı kazanınca ayrı "kart" çınlaması.
+Kabul: typecheck + tüm motor testleri + client build; 2 sekmede temel akış bozulmaz.
+
+## Faz 5 - Güç kartları (basit)
+- 25 kartlık deste: 14 şövalye, 2 yol inşası, 2 bol kazanç, 2 tekel, 5 zafer puanı.
+  Oyun başında karılır; satın alınan kart oyuncunun eline gelir.
+- Maliyet: 1 koyun + 1 buğday + 1 cevher. İnşa paneli 2'li ızgarada "Güç Kartı" butonu;
+  buton kaynak/deste yetersizse kapalı. Elde kart sayısı butonda rozet olarak görünür.
+- Oynama: şövalye = haydut taşı; yol inşası = 2 ücretsiz yol; bol kazanç = seçilen kaynaktan 2;
+  tekel = seçilen kaynağın tümünü diğerlerinden al; zafer puanı = otomatik +1 VP.
+  Kaynak seçimi kartın altında açılan 5 kaynak butonuyla yapılır.
+- Basitlik: kart satın alındığı tur oynanabilir; aynı tur birden fazla kart oynanabilir;
+  deste sırası state'te taşınır (gizli bilgi yok). Kapsam dışı: kart satın alma/oynama tur sınırı,
+  en büyük ordu.
+- Socket: buyDev, playDev({card,res?}). 31 motor testi (deste dağılımı, satın alma, tekel,
+  bol kazanç, yol inşası, şövalye, VP dahil).

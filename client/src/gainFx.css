@@ -1,0 +1,9 @@
+.gain-fly {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  font-size: 22px;
+  line-height: 1;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 3px 8px rgba(2, 6, 23, 0.6));
+}

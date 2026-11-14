@@ -38,23 +38,22 @@ const tone = (freq: number, start: number, dur: number, type: OscillatorType = '
   osc.stop(t + dur + 0.02);
 };
 
-export type Sfx = 'dice' | 'build' | 'gain' | 'turn' | 'error' | 'win';
+export type Sfx = 'dice' | 'build' | 'card' | 'turn' | 'error' | 'win';
 
 export function sfx(name: Sfx): void {
   if (muted) return;
   initAudio();
   switch (name) {
     case 'dice':
-      tone(220, 0, 0.06, 'square', 0.05);
-      tone(160, 0.09, 0.07, 'square', 0.05);
+      tone(180, 0, 0.08, 'triangle', 0.035);
+      tone(140, 0.09, 0.09, 'triangle', 0.035);
       break;
     case 'build':
       tone(392, 0, 0.08, 'triangle');
       tone(587, 0.07, 0.1, 'triangle');
       break;
-    case 'gain':
-      tone(880, 0, 0.07, 'sine', 0.06);
-      tone(1318, 0.06, 0.09, 'sine', 0.05);
+    case 'card':
+      [784, 988, 1175].forEach((n, i) => tone(n, i * 0.06, 0.09, 'triangle', 0.045));
       break;
     case 'turn':
       tone(659, 0, 0.1, 'sine', 0.06);

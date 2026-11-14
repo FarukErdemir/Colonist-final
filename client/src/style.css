@@ -17,9 +17,10 @@ body {
   color: #e2e8f0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background:
-    radial-gradient(900px 620px at 6% -10%, rgba(14, 165, 233, 0.18), transparent 62%),
-    radial-gradient(820px 620px at 104% 112%, rgba(99, 102, 241, 0.22), transparent 62%),
-    #0b1220;
+    radial-gradient(900px 620px at 6% -10%, rgba(20, 184, 166, 0.26), transparent 62%),
+    radial-gradient(820px 620px at 104% 112%, rgba(91, 78, 229, 0.3), transparent 62%),
+    radial-gradient(760px 540px at 52% 46%, rgba(14, 116, 144, 0.18), transparent 70%),
+    #081120;
   background-attachment: fixed;
 }
 
@@ -29,11 +30,11 @@ body {
 
 .glass {
   background: rgba(148, 163, 184, 0.08);
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  border: 1px solid rgba(125, 211, 252, 0.22);
   border-radius: 16px;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.45);
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.5), inset 0 1px 0 rgba(186, 230, 253, 0.06);
 }
 
 .loading {
@@ -150,16 +151,16 @@ body {
   gap: 4px;
   padding: 2px 8px;
   border-radius: 6px;
-  background: rgba(148, 163, 184, 0.1);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.24);
   font-size: 12px;
-  color: #cbd5e1;
+  color: #dbeafe;
 }
 
 .chip.phase {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.25);
-  color: #7dd3fc;
+  background: rgba(34, 211, 238, 0.16);
+  border-color: rgba(34, 211, 238, 0.38);
+  color: #a5f3fc;
   font-weight: 600;
   letter-spacing: 0.5px;
 }
@@ -232,9 +233,9 @@ body {
 
 .btn {
   appearance: none;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  background: rgba(148, 163, 184, 0.1);
-  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(148, 163, 184, 0.12);
+  color: #e8f0fb;
   border-radius: 10px;
   padding: 9px 12px;
   font: inherit;
@@ -245,8 +246,8 @@ body {
 }
 
 .btn:hover:not(:disabled) {
-  background: rgba(148, 163, 184, 0.18);
-  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(125, 211, 252, 0.16);
+  border-color: rgba(125, 211, 252, 0.5);
 }
 
 .btn:active:not(:disabled) {
@@ -259,10 +260,10 @@ body {
 }
 
 .btn.primary {
-  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  background: linear-gradient(135deg, #0d78ba, #5b4be0);
   border-color: transparent;
   color: #fff;
-  box-shadow: 0 8px 24px rgba(59, 130, 246, 0.35);
+  box-shadow: 0 8px 24px rgba(56, 130, 240, 0.45);
 }
 
 .btn.primary:hover:not(:disabled) {
@@ -281,7 +282,7 @@ body {
 
 .build-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 
@@ -296,6 +297,32 @@ body {
   font-size: 10px;
   font-weight: 700;
   color: #7dd3fc;
+}
+
+.dev-hand {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dev-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+
+.dev-emoji {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.dev-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
 }
 
 .res-buttons {
@@ -445,9 +472,9 @@ input:focus-visible {
 }
 
 .player-card.active {
-  border-color: rgba(56, 189, 248, 0.55);
-  background: rgba(56, 189, 248, 0.09);
-  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(56, 189, 248, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.3), 0 0 18px rgba(56, 189, 248, 0.18);
 }
 
 .player-head {
@@ -505,6 +532,9 @@ input:focus-visible {
   font-size: 15px;
   gap: 4px;
   padding: 3px 10px;
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(125, 211, 252, 0.26);
+  color: #f1f5f9;
 }
 
 .chat {
@@ -610,14 +640,14 @@ input:focus-visible {
 }
 
 .coast-water {
-  stroke: rgba(186, 230, 253, 0.28);
+  stroke: rgba(94, 210, 245, 0.36);
   stroke-width: 34;
 }
 
 .coast-sand {
-  stroke: #d9c08d;
+  stroke: #e7cb8e;
   stroke-width: 18;
-  filter: drop-shadow(0 2px 4px rgba(2, 6, 23, 0.45));
+  filter: drop-shadow(0 2px 4px rgba(2, 6, 23, 0.5));
 }
 
 .placement {
@@ -673,27 +703,27 @@ input:focus-visible {
 }
 
 .hex.wood {
-  fill: #2f6f4f;
+  fill: #2e8b5b;
 }
 
 .hex.brick {
-  fill: #a8542f;
+  fill: #c05e33;
 }
 
 .hex.sheep {
-  fill: #6b8f3f;
+  fill: #82ad46;
 }
 
 .hex.wheat {
-  fill: #c99a3f;
+  fill: #dcab3c;
 }
 
 .hex.ore {
-  fill: #64748b;
+  fill: #7b8fa8;
 }
 
 .hex.desert {
-  fill: #c9b48a;
+  fill: #ddc793;
 }
 
 .token {
@@ -702,8 +732,8 @@ input:focus-visible {
 
 .token circle,
 .token rect {
-  fill: #f1f5f9;
-  stroke: #0b1220;
+  fill: #f8fafc;
+  stroke: #081120;
   stroke-width: 2;
 }
 
@@ -727,19 +757,19 @@ input:focus-visible {
 }
 
 .port-stem {
-  stroke: rgba(248, 250, 252, 0.6);
+  stroke: rgba(186, 230, 253, 0.72);
   stroke-width: 1.5;
   stroke-linecap: round;
 }
 
 .port-dot {
-  fill: #f8fafc;
-  opacity: 0.75;
+  fill: #bae6fd;
+  opacity: 0.85;
 }
 
 .port rect {
-  fill: rgba(15, 23, 42, 0.88);
-  stroke: #f8fafc;
+  fill: rgba(10, 38, 56, 0.92);
+  stroke: #7dd3fc;
   stroke-width: 1.5;
 }
 
@@ -882,6 +912,40 @@ input:focus-visible {
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.45);
   font-size: 14px;
+}
+
+.lobby-player .pname {
+  margin-right: auto;
+}
+
+/* Sidebar'da VP zaten saga yasli; At onun hemen sagina gelsin. */
+.player-head .kick-btn {
+  margin-left: 2px;
+}
+
+.kick-btn {
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.kick-btn:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.7);
+}
+
+.kick-btn:focus-visible {
+  outline: 2px solid #f87171;
+  outline-offset: 2px;
 }
 
 /* Overlay, toast */

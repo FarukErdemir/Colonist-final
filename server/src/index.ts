@@ -10,6 +10,7 @@ import {
   addPlayer,
   addPort,
   build,
+  buyDev,
   cancelOffer,
   chat,
   createOffer,
@@ -19,9 +20,11 @@ import {
   emptyLobby,
   endGame,
   endTurn,
+  kick,
   moveRobber,
   placeRoad,
   placeSettlement,
+  playDev,
   randomizeMap,
   removeHex,
   removePort,
@@ -32,7 +35,7 @@ import {
   toLobby,
   trade,
 } from './game';
-import type { Game, HexRes, Res } from 'shared';
+import type { DevCard, Game, HexRes, Res } from 'shared';
 
 const DIST = fileURLToPath(new URL('../../client/dist', import.meta.url));
 const MIME: Record<string, string> = {
@@ -120,6 +123,14 @@ io.on('connection', (socket) => {
     });
   });
 
+  socket.on('kick', (targetId?: unknown) => {
+    action(socket, () => {
+      const t = typeof targetId === 'string' ? targetId : '';
+      kick(game, socket.id, t);
+      io.to(t).emit('kicked');
+    });
+  });
+
   socket.on('addHex', (payload?: { q?: number; r?: number; res?: HexRes; num?: number | null }) => {
     action(socket, () => {
       if (typeof payload?.q !== 'number' || typeof payload?.r !== 'number') throw new GameError('Gecersiz kare');
@@ -185,6 +196,19 @@ io.on('connection', (socket) => {
     action(socket, () => {
       if (!payload?.kind || !payload.id) throw new GameError('Gecersiz insa');
       build(game, socket.id, payload.kind, payload.id);
+    });
+  });
+
+  socket.on('buyDev', () => {
+    action(socket, () => {
+      buyDev(game, socket.id);
+    });
+  });
+
+  socket.on('playDev', (payload?: { card?: DevCard; res?: Res }) => {
+    action(socket, () => {
+      if (!payload?.card) throw new GameError('Gecersiz kart');
+      playDev(game, socket.id, payload.card, payload.res);
     });
   });
 
