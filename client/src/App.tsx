@@ -7,7 +7,7 @@ import Chat from './components/Chat';
 import Lobby from './components/Lobby';
 import MapBuilder from './components/MapBuilder';
 import OfferPanel from './components/OfferPanel';
-import Sidebar, { type BuildMode } from './components/Sidebar';
+import Sidebar, { RES_EMOJI, RES_NAME, type BuildMode } from './components/Sidebar';
 import { initAudio, sfx, soundOn, toggleSound } from './sound';
 
 const URL = 'http://' + location.hostname + ':3001';
@@ -110,6 +110,8 @@ export default function App() {
 
   if (!game) return <div className="loading">Sunucuya bağlanılıyor...</div>;
 
+  const myPlayer = game.players.find((p) => p.id === me);
+  const myDiscard = game.discards.find((d) => d.pid === me);
   const robberCandidatesFor = (hexId: string): Player[] => {
     const owners = new Set<string>();
     for (const vid of buildBoard(game.hexes).hexVertices[hexId] ?? []) {
@@ -146,7 +148,14 @@ export default function App() {
   };
 
   const onHex = (hexId: string) => {
-    if (!myTurn || !game.mustMoveRobber || game.discards.length > 0) return;
+    if (!myTurn || !game.mustMoveRobber) return;
+    if (game.discards.length > 0) {
+      const pending = game.discards
+        .map((d) => `${game.players.find((p) => p.id === d.pid)?.name ?? '?'} (${d.count})`)
+        .join(', ');
+      setToast({ msg: `Haydut için önce kaynak atılmalı: ${pending}` });
+      return;
+    }
     const candidates = robberCandidatesFor(hexId);
     if (candidates.length === 1) socket.emit('resolveRobber', { hexId, victimId: candidates[0].id });
     else if (candidates.length === 0) socket.emit('resolveRobber', { hexId });
@@ -234,13 +243,29 @@ export default function App() {
         victims={robberHex ? robberCandidatesFor(robberHex) : []}
         onRoll={() => socket.emit('roll')}
         onEndTurn={() => socket.emit('endTurn')}
-        onDiscard={(res) => socket.emit('discard', res)}
         onTrade={(from, to) => socket.emit('trade', { from, to })}
         onOffer={(give, giveAmt, want, wantAmt) => socket.emit('createOffer', { give, giveAmt, want, wantAmt })}
         onResolveRobber={onResolveRobber}
         turnStartedAt={turnStartedAt}
       />
       <Chat game={game} onSend={(text) => socket.emit('chat', text)} />
+      {myDiscard && myPlayer && (
+        <div className="overlay">
+          <div className="over-card glass">
+            <h2>7 atıldı</h2>
+            <p className="muted">{myDiscard.count} kaynak atmalısın</p>
+            <div className="res-buttons">
+              {RES_LIST.map((r) =>
+                myPlayer.res[r] > 0 ? (
+                  <button key={r} className="btn" onClick={() => socket.emit('discard', r)}>
+                    {RES_EMOJI[r]} {RES_NAME[r]} ({myPlayer.res[r]})
+                  </button>
+                ) : null,
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       {game.phase === 'over' && (
         <div className="overlay">
           <div className="over-card glass">

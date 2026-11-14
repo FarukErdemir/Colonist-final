@@ -46,7 +46,6 @@ type Props = {
   victims: Player[];
   onRoll: () => void;
   onEndTurn: () => void;
-  onDiscard: (res: Res) => void;
   onTrade: (from: Res, to: Res) => void;
   onOffer: (give: Res, giveAmt: number, want: Res, wantAmt: number) => void;
   onResolveRobber: (victimId: string) => void;
@@ -63,7 +62,6 @@ export default function Sidebar({
   victims,
   onRoll,
   onEndTurn,
-  onDiscard,
   onTrade,
   onOffer,
   onResolveRobber,
@@ -92,7 +90,9 @@ export default function Sidebar({
       : game.players;
   const currentPlayer = game.players.find((p) => p.id === currentId);
   const myPlayer = game.players.find((p) => p.id === me);
-  const discard = game.discards.find((d) => d.pid === me);
+  const pendingDiscards = game.discards
+    .map((d) => `${game.players.find((p) => p.id === d.pid)?.name ?? '?'} (${d.count})`)
+    .join(', ');
   const phaseLabel = game.phase === 'setup' ? 'Kurulum' : game.phase === 'over' ? 'Bitti' : 'Oyun';
 
   const canAct = myTurn && game.phase === 'play' && !game.mustMoveRobber && game.discards.length === 0;
@@ -160,7 +160,13 @@ export default function Sidebar({
           {game.setupAwaiting === 'settlement' ? 'Bir köşeye yerleşim kur' : 'Yerleşime komşu bir kenara yol kur'}
         </div>
       )}
-      {game.mustMoveRobber && myTurn && <div className="hint warn">Haydudu taşımak için bir altıgen seç</div>}
+      {game.mustMoveRobber && myTurn && (
+        <div className="hint warn">
+          {game.discards.length > 0
+            ? `Haydut için önce kaynak atılmalı: ${pendingDiscards}`
+            : 'Haydudu taşımak için bir altıgen seç'}
+        </div>
+      )}
 
       <section className="section">
         {game.dice ? (
@@ -181,21 +187,6 @@ export default function Sidebar({
           </button>
         )}
       </section>
-
-      {discard && (
-        <section className="section">
-          <div className="section-title">{discard.count} kaynak at</div>
-          <div className="res-buttons">
-            {RES_LIST.map((r) =>
-              myPlayer && myPlayer.res[r] > 0 ? (
-                <button key={r} className="btn" onClick={() => onDiscard(r)}>
-                  {RES_EMOJI[r]} {RES_NAME[r]} ({myPlayer.res[r]})
-                </button>
-              ) : null,
-            )}
-          </div>
-        </section>
-      )}
 
       {robberHex && victims.length > 1 && (
         <section className="section">

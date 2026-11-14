@@ -242,6 +242,31 @@ test('zar 7: 10 kartli oyuncudan 5 kaynak atilir, endTurn engellenir', () => {
   assert.throws(() => endTurn(g, 'a'), GameError);
 });
 
+test('7: tum atmalar bitmeden haydut tasinmaz, bitince tasinir', () => {
+  const g = setupGame();
+  const a = g.players.find((x) => x.id === 'a')!;
+  const b = g.players.find((x) => x.id === 'b')!;
+  a.res = { wood: 10, brick: 0, sheep: 0, wheat: 0, ore: 0 };
+  b.res = { wood: 0, brick: 9, sheep: 0, wheat: 0, ore: 0 };
+  const seq = [0.999, 0];
+  roll(g, 'a', () => seq.shift()!);
+  assert.deepEqual(g.discards, [
+    { pid: 'a', count: 5 },
+    { pid: 'b', count: 4 },
+  ]);
+  const hex = HEXES.find(
+    (h) => h.id !== g.robber && HEX_VERTICES[h.id].some((vid) => g.vertices[vid]?.owner === 'b'),
+  )!;
+  assert.throws(() => moveRobber(g, 'a', hex.id), GameError);
+  for (let i = 0; i < 5; i++) discard(g, 'a', 'wood');
+  for (let i = 0; i < 4; i++) discard(g, 'b', 'brick');
+  assert.deepEqual(g.discards, []);
+  moveRobber(g, 'a', hex.id);
+  assert.equal(g.robber, hex.id);
+  assert.equal(g.mustMoveRobber, false);
+  assert.equal(handSize(b), 4);
+});
+
 test('haydut: komsu oyuncudan 1 kart calinir, haydut tasinir', () => {
   const g = setupGame();
   g.mustMoveRobber = true;
