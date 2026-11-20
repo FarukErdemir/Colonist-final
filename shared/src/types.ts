@@ -6,6 +6,17 @@ export type Player = {
   color: string;
   res: Record<Res, number>;
   dev: DevCard[];
+  // Oynanan sovalye (haydut tasima) karti sayisi; ayar acikken bonusa sayilir.
+  knights: number;
+};
+
+export type GameSettings = {
+  winVp: number;
+  discardThreshold: number;
+  longestRoadVp: number;
+  mostBuildings: boolean;
+  mostBuildingsVp: number;
+  knightBonus: boolean;
 };
 
 export type Phase = 'lobby' | 'setup' | 'play' | 'over';
@@ -27,6 +38,7 @@ export type Offer = {
 export type Game = {
   phase: Phase;
   players: Player[];
+  settings: GameSettings;
   turnOrder: string[];
   turn: number;
   setupOrder: string[];

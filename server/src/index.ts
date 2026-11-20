@@ -34,8 +34,9 @@ import {
   startGame,
   toLobby,
   trade,
+  updateSettings,
 } from './game';
-import type { DevCard, Game, HexRes, Res } from 'shared';
+import type { DevCard, Game, GameSettings, HexRes, Res } from 'shared';
 
 const DIST = fileURLToPath(new URL('../../client/dist', import.meta.url));
 const MIME: Record<string, string> = {
@@ -177,6 +178,15 @@ io.on('connection', (socket) => {
   socket.on('resetMap', () => {
     action(socket, () => {
       resetMap(game, socket.id);
+    });
+  });
+
+  socket.on('updateSettings', (patch?: Partial<GameSettings>) => {
+    action(socket, () => {
+      if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
+        throw new GameError('Gecersiz ayar');
+      }
+      updateSettings(game, socket.id, patch);
     });
   });
 

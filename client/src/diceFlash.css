@@ -1,0 +1,24 @@
+/* Zar sonrasi uretim yapan karolar 3 kez yavas parlar; karo rengi ve ikonlari okunur kalir. */
+.hex-flash {
+  fill: #fff;
+  fill-opacity: 0;
+  stroke: #fff;
+  stroke-opacity: 0;
+  stroke-width: 5;
+  stroke-linejoin: round;
+  pointer-events: none;
+  animation: hex-flash 0.9s ease-in-out 3;
+}
+
+@keyframes hex-flash {
+  50% {
+    fill-opacity: 0.35;
+    stroke-opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hex-flash {
+    animation: none;
+  }
+}

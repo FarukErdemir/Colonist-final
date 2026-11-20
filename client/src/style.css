@@ -937,6 +937,75 @@ input:focus-visible {
   margin-right: auto;
 }
 
+/* Lobi sekmeleri ve oyun ayarları */
+
+.lobby-tabs {
+  margin-top: 2px;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setting-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+.setting-row input[type='number'],
+.setting-check input[type='number'] {
+  width: 72px;
+  padding: 8px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.6);
+  color: #f8fafc;
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+}
+
+.settings-form input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.setting-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+.setting-check label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-check input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #38bdf8;
+}
+
+.setting-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 /* Sidebar'da VP zaten saga yasli; At onun hemen sagina gelsin. */
 .player-head .kick-btn {
   margin-left: 2px;
@@ -1071,6 +1140,10 @@ input:focus-visible {
   .lobby {
     height: auto;
     min-height: 100vh;
+  }
+
+  .settings-form {
+    gap: 10px;
   }
 }
 

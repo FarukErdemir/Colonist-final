@@ -1,5 +1,6 @@
 import {
   COSTS,
+  DEFAULT_SETTINGS,
   DEV_COST,
   HEXES,
   MAX_HEXES,
@@ -11,13 +12,15 @@ import {
   inMap,
   isValidNumber,
   isValidRes,
-  longestRoadHolder,
   makePorts,
+  normalizeSettings,
   portRatio,
+  vpOf,
   type Board,
   type Building,
   type DevCard,
   type Game,
+  type GameSettings,
   type Hex,
   type HexRes,
   type Player,
@@ -25,10 +28,11 @@ import {
   type Res,
 } from 'shared';
 
+export { vpOf };
+
 export class GameError extends Error {}
 
 export const COLORS = ['#38bdf8', '#fb7185', '#fbbf24', '#a78bfa'];
-export const WIN_VP = 10;
 
 // Rastgele harita icin standart 19'lu Catan dagilimi; buyuk haritada donguyle cogaltilir.
 const RANDOM_RES_POOL: HexRes[] = [
@@ -154,25 +158,32 @@ function guardPlay(g: Game, pid: string): void {
 }
 
 function checkWin(g: Game, pid: string): void {
-  if (vpOf(g, pid) < WIN_VP) return;
+  if (vpOf(g, pid) < g.settings.winVp) return;
   g.phase = 'over';
   g.winner = pid;
   log(g, `${player(g, pid).name} kazandi!`, pid);
 }
 
-export function newGame(players: { id: string; name: string }[], hexes: Hex[] = HEXES, ports?: Port[]): Game {
+export function newGame(
+  players: { id: string; name: string }[],
+  hexes: Hex[] = HEXES,
+  ports?: Port[],
+  settings: GameSettings = DEFAULT_SETTINGS,
+): Game {
   const ps: Player[] = players.map((p, i) => ({
     id: p.id,
     name: p.name,
     color: COLORS[i],
     res: emptyRes(),
     dev: [],
+    knights: 0,
   }));
   const ids = players.map((p) => p.id);
   const hs = mapCopy(hexes);
   return {
     phase: 'setup',
     players: ps,
+    settings: normalizeSettings(settings),
     turnOrder: ids,
     turn: 0,
     setupOrder: [...ids, ...[...ids].reverse()],
@@ -198,6 +209,7 @@ export function emptyLobby(): Game {
   return {
     phase: 'lobby',
     players: [],
+    settings: normalizeSettings({}),
     turnOrder: [],
     turn: 0,
     setupOrder: [],
@@ -224,7 +236,7 @@ export function addPlayer(g: Game, id: string, name: string): void {
   if (g.players.length >= 4) throw new GameError('Oda dolu (4 oyuncu)');
   const trimmed = String(name ?? '').trim().slice(0, 16);
   const color = COLORS.find((c) => !g.players.some((p) => p.color === c)) ?? COLORS[0];
-  g.players.push({ id, name: trimmed || 'Oyuncu', color, res: emptyRes(), dev: [] });
+  g.players.push({ id, name: trimmed || 'Oyuncu', color, res: emptyRes(), dev: [], knights: 0 });
 }
 
 export function startGame(g: Game): Game {
@@ -232,7 +244,7 @@ export function startGame(g: Game): Game {
   if (g.players.length < 2) throw new GameError('En az 2 oyuncu gerekli');
   validateMap(g.hexes);
   validatePorts(g.hexes, g.ports);
-  return newGame(g.players.map((p) => ({ id: p.id, name: p.name })), g.hexes, g.ports);
+  return newGame(g.players.map((p) => ({ id: p.id, name: p.name })), g.hexes, g.ports, g.settings);
 }
 
 export function activeId(g: Game): string | undefined {
@@ -241,18 +253,6 @@ export function activeId(g: Game): string | undefined {
 
 export function handSize(p: Player): number {
   return RES_LIST.reduce((n, r) => n + p.res[r], 0);
-}
-
-export function vpOf(g: Game, pid: string): number {
-  let vp = 0;
-  for (const b of Object.values(g.vertices)) {
-    if (b.owner !== pid) continue;
-    vp += b.city ? 2 : 1;
-  }
-  if (longestRoadHolder(boardOf(g), g.edges, g.vertices, g.players.map((p) => p.id)) === pid) vp += 2;
-  const p = g.players.find((x) => x.id === pid);
-  if (p) vp += p.dev.filter((c) => c === 'vp').length;
-  return vp;
 }
 
 export function placeSettlement(g: Game, pid: string, vid: string): void {
@@ -396,8 +396,10 @@ export function playDev(g: Game, pid: string, card: DevCard, res?: Res): void {
   p.dev.splice(i, 1);
 
   if (card === 'knight') {
+    p.knights += 1;
     g.mustMoveRobber = true;
     log(g, `${p.name} sovalyeyi oynadi.`, p.id);
+    checkWin(g, pid);
     return;
   }
   if (card === 'road') {
@@ -434,7 +436,7 @@ export function roll(g: Game, pid: string, rng: () => number = Math.random): voi
   if (total === 7) {
     for (const p of g.players) {
       const n = handSize(p);
-      if (n > 7) g.discards.push({ pid: p.id, count: Math.floor(n / 2) });
+      if (n > g.settings.discardThreshold) g.discards.push({ pid: p.id, count: Math.floor(n / 2) });
     }
     g.mustMoveRobber = true;
     log(g, '7 atildi! Kaynak atilmali ve haydut oynatilmali.', pid);
@@ -703,12 +705,18 @@ export function resetMap(g: Game, pid: string): void {
   syncRobber(g);
 }
 
+export function updateSettings(g: Game, pid: string, patch: Partial<GameSettings>): void {
+  guardLobbyEdit(g, pid);
+  g.settings = normalizeSettings(patch, g.settings);
+}
+
 export function restart(g: Game): Game {
-  return newGame(g.players.map((p) => ({ id: p.id, name: p.name })), g.hexes, g.ports);
+  return newGame(g.players.map((p) => ({ id: p.id, name: p.name })), g.hexes, g.ports, g.settings);
 }
 
 export function toLobby(g: Game): Game {
   const lobby = emptyLobby();
+  lobby.settings = normalizeSettings(g.settings);
   lobby.hexes = mapCopy(g.hexes);
   lobby.ports = g.ports.map((p) => ({ ...p }));
   prunePorts(lobby);

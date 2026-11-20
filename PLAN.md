@@ -171,3 +171,17 @@ Kabul: typecheck + tüm motor testleri + client build; 2 sekmede temel akış bo
 6. **Alt kaynak barı:** oyuncunun 5 kaynağı sağ panel ile log arasında, ekranın alt ortasında
    kart olarak gösterilir; sağ paneldeki kendi kaynak kopyası kaldırılır. Mobilde bar akışa girer.
 7. Kabul: typecheck + motor testleri + client build; mevcut oyun akışı bozulmaz.
+
+## Faz 8 - Oyun ayarları (lobide)
+Ana menüye "⚙️ Oyun Ayarları" sekmesi. Ayarlar `Game.settings` içinde; yalnız lobide ve yalnız
+kayıtlı oyuncu tarafından `updateSettings` socket olayıyla değiştirilir; sunucu aralıkları kırpar.
+`startGame`, `restart` ve `toLobby` ayarları korur.
+- **Kazanma puanı** (10): bu VP'ye ulaşan kazanır (`checkWin`).
+- **Ceza eşiği** (7): 7 atıldığında elinde bu sayıdan fazla kaynak olan yarısını bankaya atar.
+- **En uzun yol puanı** (2): 5+ kenarlık zincirin en uzunu bu puanı alır; 0 = bonus kapalı.
+- **En fazla bina bonusu** (kapalı, 2 puan): şehir 1 bina sayılır; en çok binası olan tek oyuncu
+  alır, eşitlikte kimse almaz.
+- **Şövalye bonusu** (kapalı): haydut taşıma kartını 2 kez oynayan her oyuncu +2 VP alır.
+Bonuslar kurulumda sayılmaz; oyun sırasında ve bittiğinde hesaplanır. Puan tek yerde:
+`shared/src/score.ts` (`vpOf`); istemci de aynı fonksiyonu kullanır.
+Kabul: typecheck + 49 motor testi + client build + tarayıcıda 2 oyunculu akış.

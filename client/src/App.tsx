@@ -202,6 +202,8 @@ export default function App() {
         <Lobby
           players={game.players}
           me={me}
+          settings={game.settings}
+          onSettings={(patch) => socket.emit('updateSettings', patch)}
           onJoin={(name) => socket.emit('join', name)}
           onStart={() => socket.emit('start')}
           onEditMap={() => setBuilderOpen(true)}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BOARD_VIEW, CANDIDATE_CELLS, boardView, buildBoard, hexCenter, hexCorners, hexId } from 'shared';
 import type { Game, Placement } from 'shared';
+import '../diceFlash.css';
 import { RES_EMOJI } from './Sidebar';
 
 type Props = {
@@ -58,6 +59,8 @@ export default function Board({ game, onHex, onEdge, onVertex, editing = false, 
   const colorOf = (pid: string) => game.players.find((p) => p.id === pid)?.color ?? '#94a3b8';
   const board = useMemo(() => buildBoard(game.hexes), [game.hexes]);
   const robber = board.hexById[game.robber];
+  // Zar atildiginda uretim yapan karolar; zar sifirlaninca (tur sonu) kendiliginden suser.
+  const rolled = game.dice ? game.dice[0] + game.dice[1] : 0;
   const coastPath = board.edges
     .filter((e) => e.hexes.length === 1)
     .map((e) => {
@@ -178,6 +181,9 @@ export default function Board({ game, onHex, onEdge, onVertex, editing = false, 
                 points={polyPoints(h.cx, h.cy)}
                 onClick={clickable ? () => onHex(h.id) : undefined}
               />
+              {h.num === rolled && h.id !== game.robber && (
+                <polygon className="hex-flash" points={polyPoints(h.cx, h.cy)} />
+              )}
               {h.res !== 'desert' && (
                 <text
                   className="hex-icon"

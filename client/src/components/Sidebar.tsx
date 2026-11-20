@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react';
-import { DEV_COST, RES_LIST, buildBoard, longestRoadHolder, portRatio } from 'shared';
+import {
+  DEV_COST,
+  KNIGHT_BONUS_NEED,
+  KNIGHT_BONUS_VP,
+  RES_LIST,
+  buildBoard,
+  longestRoadHolder,
+  mostBuildingsHolder,
+  portRatio,
+  vpOf,
+} from 'shared';
 import type { DevCard, Game, Player, Res } from 'shared';
 
 export type BuildMode = 'road' | 'settlement' | 'city';
@@ -137,10 +147,8 @@ export default function Sidebar({
     game.vertices,
     game.players.map((p) => p.id),
   );
-  const victoryPoints = (pid: string) =>
-    Object.values(game.vertices).reduce((sum, b) => sum + (b.owner === pid ? (b.city ? 2 : 1) : 0), 0) +
-    (roadHolder === pid ? 2 : 0) +
-    (game.players.find((p) => p.id === pid)?.dev.filter((c) => c === 'vp').length ?? 0);
+  const mostHolder =
+    game.phase !== 'setup' && game.settings.mostBuildings ? mostBuildingsHolder(game) : undefined;
 
   const piecesOf = (pid: string) => {
     let roads = 15;
@@ -422,7 +430,7 @@ export default function Sidebar({
                   {p.name}
                   {p.id === me ? ' (sen)' : ''}
                 </span>
-                <span className="vp">{victoryPoints(p.id)} VP</span>
+                <span className="vp">{vpOf(game, p.id)} VP</span>
                 {p.id !== me && (
                   <button
                     type="button"
@@ -434,7 +442,15 @@ export default function Sidebar({
                   </button>
                 )}
               </div>
-              {roadHolder === p.id && <span className="road-badge">🛣 En Uzun Yol +2</span>}
+              {roadHolder === p.id && game.settings.longestRoadVp > 0 && (
+                <span className="road-badge">🛣 En Uzun Yol +{game.settings.longestRoadVp}</span>
+              )}
+              {mostHolder === p.id && (
+                <span className="road-badge">🏘 En Fazla Bina +{game.settings.mostBuildingsVp}</span>
+              )}
+              {game.settings.knightBonus && p.knights >= KNIGHT_BONUS_NEED && (
+                <span className="road-badge">⚔️ Şövalye +{KNIGHT_BONUS_VP}</span>
+              )}
               {p.id !== me && (
                 <div className="res-chips">
                   <span className="chip res-chip" title="Kaynak kartı sayısı">

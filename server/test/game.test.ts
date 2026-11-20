@@ -2,18 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ADJACENT,
+  DEFAULT_SETTINGS,
   EDGES,
   EDGE_BY_ID,
   CANDIDATE_CELLS,
   HEXES,
   HEX_BY_ID,
   HEX_VERTICES,
+  KNIGHT_BONUS_NEED,
   MAP_RADIUS,
   MAX_HEXES,
   VERTICES,
   VERTEX_BY_ID,
   buildBoard,
+  buildingsOf,
   inMap,
+  mostBuildingsHolder,
+  normalizeSettings,
   placementOptions,
   type Game,
   type Res,
@@ -46,10 +51,12 @@ import {
   removeHex,
   removePort,
   resetMap,
+  restart,
   roll,
   startGame,
   toLobby,
   trade,
+  updateSettings,
   vpOf,
 } from '../src/game';
 
@@ -892,5 +899,223 @@ test('kurulumda son aktif oyuncu atilinca oyun baslar', () => {
   assert.equal(g.turn, 0);
   assert.equal(g.dice, null);
   assert.equal(activeId(g), 'b');
+});
+
+test('ayarlar: varsayilanlar ve sovalye sayaci', () => {
+  const lobby = emptyLobby();
+  assert.deepEqual(lobby.settings, DEFAULT_SETTINGS);
+  assert.deepEqual(lobby.settings, normalizeSettings({}));
+  addPlayer(lobby, 'a', 'A');
+  assert.equal(lobby.players[0].knights, 0);
+
+  const g = newGame([
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+  ]);
+  assert.deepEqual(g.settings, DEFAULT_SETTINGS);
+  for (const p of g.players) assert.equal(p.knights, 0);
+});
+
+test('ayarlar: lobide guncellenir, sinirlanir; uye olmayan ve baslamis oyun reddedilir', () => {
+  const g = emptyLobby();
+  addPlayer(g, 'a', 'A');
+  updateSettings(g, 'a', { winVp: 15, discardThreshold: 8 });
+  assert.equal(g.settings.winVp, 15);
+  assert.equal(g.settings.discardThreshold, 8);
+  assert.equal(g.settings.longestRoadVp, 2);
+
+  updateSettings(g, 'a', { winVp: 0, discardThreshold: 500, longestRoadVp: -1, mostBuildingsVp: 0 });
+  assert.deepEqual(g.settings, {
+    winVp: 1,
+    discardThreshold: 99,
+    longestRoadVp: 0,
+    mostBuildings: false,
+    mostBuildingsVp: 1,
+    knightBonus: false,
+  });
+
+  updateSettings(g, 'a', { mostBuildings: true, knightBonus: true });
+  assert.equal(g.settings.mostBuildings, true);
+  assert.equal(g.settings.knightBonus, true);
+  updateSettings(g, 'a', {
+    mostBuildings: 0 as unknown as boolean,
+    knightBonus: '' as unknown as boolean,
+  });
+  assert.equal(g.settings.mostBuildings, false);
+  assert.equal(g.settings.knightBonus, false);
+
+  assert.throws(() => updateSettings(g, 'yok', { winVp: 5 }), GameError);
+
+  addPlayer(g, 'b', 'B');
+  const started = startGame(g);
+  assert.throws(() => updateSettings(started, 'a', { winVp: 5 }), GameError);
+});
+
+test('ayarlar: startGame, toLobby ve restart ayarlari korur', () => {
+  const g = emptyLobby();
+  addPlayer(g, 'a', 'A');
+  addPlayer(g, 'b', 'B');
+  updateSettings(g, 'a', {
+    winVp: 12,
+    discardThreshold: 6,
+    longestRoadVp: 3,
+    mostBuildings: true,
+    mostBuildingsVp: 4,
+    knightBonus: true,
+  });
+  const saved = { ...g.settings };
+  const started = startGame(g);
+  assert.deepEqual(started.settings, saved);
+  const lobby = toLobby(started);
+  assert.deepEqual(lobby.settings, saved);
+  const restarted = restart(started);
+  assert.deepEqual(restarted.settings, saved);
+});
+
+test('winVp ayari kazanmayi belirler', () => {
+  const eleven = (winVp: number) => {
+    const g = setupGame();
+    g.settings.winVp = winVp;
+    for (const [vid, b] of Object.entries(g.vertices)) if (b.owner === 'a') delete g.vertices[vid];
+    const free = VERTICES.filter((v) => !g.vertices[v.id]).map((v) => v.id);
+    for (let i = 0; i < 3; i++) g.vertices[free[i]] = { owner: 'a', city: true };
+    for (let i = 3; i < 7; i++) g.vertices[free[i]] = { owner: 'a', city: false };
+    g.players.find((x) => x.id === 'a')!.res = { wood: 0, brick: 0, sheep: 0, wheat: 2, ore: 3 };
+    return { g, spot: free[3] };
+  };
+
+  const high = eleven(12);
+  assert.equal(vpOf(high.g, 'a'), 10);
+  buildCity(high.g, 'a', high.spot);
+  assert.equal(vpOf(high.g, 'a'), 11);
+  assert.equal(high.g.phase, 'play');
+  assert.equal(high.g.winner, undefined);
+
+  const low = eleven(11);
+  assert.equal(vpOf(low.g, 'a'), 10);
+  buildCity(low.g, 'a', low.spot);
+  assert.equal(low.g.phase, 'over');
+  assert.equal(low.g.winner, 'a');
+});
+
+test('discardThreshold ayari 7 cezasini belirler (kesin buyuk olmali)', () => {
+  const empty = (g: Game) => {
+    for (const p of g.players) p.res = { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 };
+  };
+
+  const over = setupGame();
+  over.settings.discardThreshold = 3;
+  empty(over);
+  over.players.find((x) => x.id === 'a')!.res.wood = 4;
+  const overSeq = [0.999, 0];
+  roll(over, 'a', () => overSeq.shift()!);
+  assert.deepEqual(over.discards, [{ pid: 'a', count: 2 }]);
+
+  const exact = setupGame();
+  exact.settings.discardThreshold = 3;
+  empty(exact);
+  exact.players.find((x) => x.id === 'a')!.res.wood = 3;
+  const exactSeq = [0.999, 0];
+  roll(exact, 'a', () => exactSeq.shift()!);
+  assert.deepEqual(exact.discards, []);
+  assert.equal(exact.mustMoveRobber, true);
+});
+
+test('longestRoadVp ayari en uzun yol puanini belirler', () => {
+  const g = setupGame();
+  g.vertices = {};
+  g.edges = {};
+  const chain: string[] = [];
+  let v = VERTICES[0].id;
+  const seen = new Set([v]);
+  while (chain.length < 5) {
+    const eid = VERTEX_BY_ID[v].edges.find((id) => {
+      const e = EDGE_BY_ID[id];
+      return !seen.has(e.a === v ? e.b : e.a);
+    })!;
+    const e = EDGE_BY_ID[eid];
+    v = e.a === v ? e.b : e.a;
+    seen.add(v);
+    chain.push(eid);
+  }
+  for (const eid of chain) g.edges[eid] = 'a';
+  assert.equal(vpOf(g, 'a'), 2);
+  g.settings.longestRoadVp = 3;
+  assert.equal(vpOf(g, 'a'), 3);
+  g.settings.longestRoadVp = 0;
+  assert.equal(vpOf(g, 'a'), 0);
+});
+
+test('en fazla bina: sehir 1 sayilir, bonus ayara bagli, esitlikte kimse almaz', () => {
+  const g = setupGame();
+  g.vertices = {};
+  const free = VERTICES.map((v) => v.id);
+  g.vertices[free[0]] = { owner: 'a', city: true };
+  g.vertices[free[1]] = { owner: 'a', city: true };
+  for (let i = 2; i < 5; i++) g.vertices[free[i]] = { owner: 'b', city: false };
+
+  assert.equal(buildingsOf(g, 'a'), 2);
+  assert.equal(buildingsOf(g, 'b'), 3);
+  assert.equal(mostBuildingsHolder(g), 'b');
+  assert.equal(vpOf(g, 'a'), 4);
+  assert.equal(vpOf(g, 'b'), 3);
+
+  g.settings.mostBuildings = true;
+  assert.equal(vpOf(g, 'a'), 4);
+  assert.equal(vpOf(g, 'b'), 3 + g.settings.mostBuildingsVp);
+
+  g.vertices[free[5]] = { owner: 'a', city: false };
+  assert.equal(mostBuildingsHolder(g), undefined);
+  assert.equal(vpOf(g, 'a'), 5);
+  assert.equal(vpOf(g, 'b'), 3);
+});
+
+test('bonuslar kurulumda sayilmaz, oyun baslayinca sayilir', () => {
+  const g = newGame([
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+  ]);
+  g.settings.mostBuildings = true;
+  g.vertices[VERTICES[0].id] = { owner: 'a', city: false };
+  g.vertices[VERTICES[1].id] = { owner: 'b', city: true };
+  g.vertices[VERTICES[2].id] = { owner: 'b', city: false };
+  assert.equal(g.phase, 'setup');
+  assert.equal(vpOf(g, 'b'), 3);
+  g.phase = 'play';
+  assert.equal(vpOf(g, 'b'), 3 + g.settings.mostBuildingsVp);
+});
+
+test('sovalye bonusu: sayac her zaman artar, +2 VP yalniz ayar acik ve 2 karta', () => {
+  assert.equal(KNIGHT_BONUS_NEED, 2);
+
+  const bonus = setupGame();
+  bonus.settings.knightBonus = true;
+  const a = bonus.players.find((x) => x.id === 'a')!;
+  a.res = { wood: 0, brick: 0, sheep: 5, wheat: 5, ore: 5 };
+  const base = vpOf(bonus, 'a');
+  bonus.deck = ['knight'];
+  buyDev(bonus, 'a');
+  playDev(bonus, 'a', 'knight');
+  assert.equal(a.knights, 1);
+  assert.equal(vpOf(bonus, 'a'), base);
+  bonus.mustMoveRobber = false;
+  bonus.deck = ['knight'];
+  buyDev(bonus, 'a');
+  playDev(bonus, 'a', 'knight');
+  assert.equal(a.knights, 2);
+  assert.equal(vpOf(bonus, 'a'), base + 2);
+
+  const plain = setupGame();
+  const plainA = plain.players.find((x) => x.id === 'a')!;
+  plainA.res = { wood: 0, brick: 0, sheep: 5, wheat: 5, ore: 5 };
+  const plainBase = vpOf(plain, 'a');
+  for (let i = 0; i < 2; i++) {
+    plain.deck = ['knight'];
+    buyDev(plain, 'a');
+    playDev(plain, 'a', 'knight');
+    plain.mustMoveRobber = false;
+  }
+  assert.equal(plainA.knights, 2);
+  assert.equal(vpOf(plain, 'a'), plainBase);
 });
 
