@@ -62,10 +62,22 @@ export default function App() {
   }, []);
 
   const prevGame = useRef<Game | null>(null);
+  const lastLogKey = useRef('');
   useEffect(() => {
     const prev = prevGame.current;
     prevGame.current = game;
-    if (!game || !prev) return;
+    if (!game) return;
+    const last = game.log[game.log.length - 1];
+    const logKey = last ? `${game.log.length}|${last.chat ? 1 : 0}|${last.pid ?? ''}|${last.text}` : '';
+    if (!prev) {
+      lastLogKey.current = logKey;
+      return;
+    }
+    if (logKey !== lastLogKey.current) {
+      lastLogKey.current = logKey;
+      // Sohbet bildirimi yalniz baska oyuncunun mesajinda calar; server logu sessizdir.
+      if (last?.chat && last.pid !== me) sfx('chat');
+    }
     const pid = game.phase === 'setup' ? game.setupOrder[game.setupStep] : game.turnOrder[game.turn];
     const prevPid = prev.phase === 'setup' ? prev.setupOrder[prev.setupStep] : prev.turnOrder[prev.turn];
     if (game.phase === 'over' && prev.phase !== 'over') {

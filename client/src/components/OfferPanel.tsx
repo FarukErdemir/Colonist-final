@@ -20,12 +20,25 @@ export default function OfferPanel({ game, me, onCancel, onAccept, onPick }: Pro
     <aside className="offer-panel glass" aria-label="Açık takas teklifi">
       <div className="section-title">Takas teklifi</div>
       <div className="offer-from">
-        <span className="dot" style={{ background: from.color }} /> {from.name}
+        <span className="dot" style={{ background: from.color }} /> <b>{from.name}</b> teklif ediyor
       </div>
-      <div className="offer-deal">
-        <b>{offer.giveAmt}</b> {RES_EMOJI[offer.give]} {RES_NAME[offer.give]}
-        <span className="arrow">→</span>
-        <b>{offer.wantAmt}</b> {RES_EMOJI[offer.want]} {RES_NAME[offer.want]}
+      <div
+        className="offer-deal"
+        aria-label={`${from.name} veriyor: ${offer.giveAmt} ${RES_NAME[offer.give]}; istiyor: ${offer.wantAmt} ${RES_NAME[offer.want]}`}
+      >
+        <div className="offer-side give">
+          <span className="offer-label">Veriyor</span>
+          <span className="offer-res">
+            {offer.giveAmt} {RES_EMOJI[offer.give]} {RES_NAME[offer.give]}
+          </span>
+        </div>
+        <span className="offer-swap" aria-hidden="true">⇄</span>
+        <div className="offer-side want">
+          <span className="offer-label">İstiyor</span>
+          <span className="offer-res">
+            {offer.wantAmt} {RES_EMOJI[offer.want]} {RES_NAME[offer.want]}
+          </span>
+        </div>
       </div>
       <div className="offer-list">
         {game.players

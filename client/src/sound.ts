@@ -38,7 +38,7 @@ const tone = (freq: number, start: number, dur: number, type: OscillatorType = '
   osc.stop(t + dur + 0.02);
 };
 
-export type Sfx = 'dice' | 'build' | 'card' | 'turn' | 'error' | 'win';
+export type Sfx = 'dice' | 'build' | 'card' | 'turn' | 'error' | 'win' | 'chat';
 
 export function sfx(name: Sfx): void {
   if (muted) return;
@@ -61,6 +61,10 @@ export function sfx(name: Sfx): void {
       break;
     case 'win':
       [523, 659, 784, 1047].forEach((n, i) => tone(n, i * 0.12, 0.18, 'triangle', 0.07));
+      break;
+    case 'chat':
+      tone(880, 0, 0.08, 'sine', 0.05);
+      tone(1175, 0.09, 0.12, 'sine', 0.045);
       break;
   }
 }
